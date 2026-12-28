@@ -20,12 +20,13 @@ def new_file(folder=FOLDER):
     return Path(folder) / f"{datetime.now():%Y-%m-%d_%H%M%S}.jsonl"
 
 
-def hand_record(hand, me, number, seed):
-    """끝난 판에서 복기에 필요한 것만 뽑습니다. me는 내 자리 번호입니다."""
+def hand_record(hand, me, number, seed, pro=False):
+    """끝난 판에서 복기에 필요한 것만 뽑습니다. me는 내 자리 번호, pro는 상대가 프로 AI인지입니다."""
     player = hand.players[me]
     return {
         "time": f"{datetime.now():%Y-%m-%d %H:%M:%S}",
         "seed": seed,
+        "pro": pro,
         "players": len(hand.players),
         "number": number,
         "cards": [str(card) for card in player.cards],
@@ -72,7 +73,8 @@ def to_card(text):
 
 def to_view(decision):
     """저장된 결정에서 그때 보이던 정보를 되살립니다."""
-    fields = {name: decision[name] for name in View._fields}
+    # 예전 기록에 없는 정보는 View의 기본값을 씁니다.
+    fields = {name: decision[name] for name in View._fields if name in decision}
     fields["cards"] = tuple(map(to_card, decision["cards"]))
     fields["board"] = tuple(map(to_card, decision["board"]))
     return View(**fields)

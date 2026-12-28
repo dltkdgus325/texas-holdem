@@ -56,6 +56,12 @@ class View(NamedTuple):
     bet: int  # 내가 이번 라운드에 이미 낸 칩
     big_blind: int
     raises: int  # 이번 라운드에 나온 벳과 레이즈 횟수
+    # 자리는 버튼까지 남은 칸 수입니다. 0이 버튼, 1이 그 앞자리이고,
+    # 스몰블라인드는 seats - 1, 빅블라인드는 seats - 2입니다. (둘만 남으면 0과 1)
+    position: int = 0
+    seats: int = 6  # 이번 판에 카드를 받은 사람 수
+    raiser: Optional[int] = None  # 이번 판에서 마지막으로 레이즈한 사람의 자리
+    last: bool = False  # 플랍부터, 남은 사람 중 내가 마지막에 행동하는지
 
 
 class Decision(NamedTuple):
@@ -105,6 +111,9 @@ class Hand:
 
         for player in players:
             player.reset(deck.deal(2) if player.chips > 0 else [])
+        # 카드를 받은 자리들. 스몰블라인드부터 세어 버튼이 마지막입니다.
+        self.order = [seat for seat in self._seats_after(button) if seat in self._live()]
+        self.raiser = None  # 마지막으로 레이즈한 자리
 
         # 둘만 남으면 버튼이 스몰블라인드를 냅니다.
         heads_up = len(self._live()) == 2
@@ -144,6 +153,10 @@ class Hand:
             bet=me.bet,
             big_blind=self.big_blind,
             raises=self.raises,
+            position=self._position(self.turn),
+            seats=len(self.order),
+            raiser=None if self.raiser is None else self._position(self.raiser),
+            last=self.turn == [s for s in self.order if not self.players[s].folded][-1],
         )
 
     def act(self, action, raise_to=None):
@@ -185,6 +198,7 @@ class Hand:
             self.min_raise = max(self.min_raise, raise_to - self.current_bet)
             self.current_bet = raise_to
             self.raises += 1
+            self.raiser = self.turn
         else:
             raise ValueError(f"모르는 행동입니다: {action}")
 
@@ -204,6 +218,9 @@ class Hand:
         """seat 다음 자리부터 시계 방향으로 한 바퀴. seat 자신이 마지막입니다."""
         count = len(self.players)
         return [(seat + step) % count for step in range(1, count + 1)]
+
+    def _position(self, seat):
+        return len(self.order) - 1 - self.order.index(seat)
 
     def _next_live(self, seat):
         return next(s for s in self._seats_after(seat) if not self.players[s].folded)

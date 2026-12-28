@@ -21,6 +21,8 @@ STREETS = {0: "프리플랍", 3: "플랍", 4: "턴", 5: "리버"}
 # analyze.py로 7만 판을 돌렸을 때 가장 많이 번 "정석" 성향을 기준으로 삼습니다.
 LOOSENESS = 0.22
 STANDARD = {"참여": 0.19, "프리플랍 레이즈": 0.11, "플랍 후 벳": 0.30, "벳에 폴드": 0.36}
+# 상대 한 명이 벳에 폴드하는 비율. analyze.py에서 프로 AI는 다른 AI보다 자주 폴드했습니다.
+FOLDS, PRO_FOLDS = 0.35, 0.50
 MIN_HANDS = 30  # 이보다 적게 쳤으면 습관을 평가하지 않습니다.
 SAMPLES = 2000
 
@@ -44,14 +46,15 @@ class Feedback(NamedTuple):
 
 def review_hand(record):
     """한 판에서 내가 한 결정을 차례로 평가합니다."""
-    return [_review(record["number"], decision) for decision in record["decisions"]]
+    folds = PRO_FOLDS if record.get("pro") else FOLDS
+    return [_review(record["number"], decision, folds) for decision in record["decisions"]]
 
 
-def _review(number, decision):
+def _review(number, decision, folds):
     view = history.to_view(decision)
     action, raise_to = decision["action"], decision["raise_to"]
     judge = _judge_after_flop if view.board else _judge_before_flop
-    numbers, level, comment = judge(view, action, raise_to)
+    numbers, level, comment = judge(view, action, raise_to, folds)
 
     added = 0  # 이 행동으로 낸 칩
     if action == "call":
@@ -98,7 +101,7 @@ def _action_text(view, action, raise_to, added):
     return text + (" (올인)" if added == view.chips else "")
 
 
-def _judge_before_flop(view, action, _):
+def _judge_before_flop(view, action, *_):
     rank = starting_hand_rank(view.cards)
     limit = play_range(view, LOOSENESS)
     numbers = f"시작 패 상위 {_percent(rank)}, 권장 범위 {_percent(limit)}"
@@ -144,7 +147,7 @@ def _judge_before_flop(view, action, _):
     return numbers, BAD, "약한 패로 따라갔습니다. 이런 콜이 쌓이면 칩이 새어 나갑니다."
 
 
-def _judge_after_flop(view, action, raise_to):
+def _judge_after_flop(view, action, raise_to, folds):
     win = _win_rate(view)
     odds, need = pot_odds(view), needed_win_rate(view, LOOSENESS)
     strong = strong_win_rate(view)
@@ -190,7 +193,7 @@ def _judge_after_flop(view, action, raise_to):
     # 벳에 상대가 폴드하는 비율이 이보다 높아야 블러프가 이득입니다.
     size = raise_to - view.bet
     comment = f"약한 패로 한 벳입니다. 상대가 {_percent(size / (view.pot + size))} 넘게"
-    comment += " 모두 폴드해야 이득인데, 이 AI들은 한 명이 35%쯤 폴드합니다."
+    comment += f" 모두 폴드해야 이득인데, 이 AI들은 한 명이 {_percent(folds)}쯤 폴드합니다."
     return numbers, (BAD if view.opponents > 1 else UNSURE), comment
 
 

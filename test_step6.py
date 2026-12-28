@@ -49,7 +49,7 @@ class HandStatsTest(unittest.TestCase):
 class FairnessTest(unittest.TestCase):
     def test_everyone_gets_every_hand_once(self):
         ais = {p.name: Scripted("call") for p in PERSONALITIES}
-        with patch("analyze.SmartAI", side_effect=lambda p, *_: ais[p.name]):
+        with patch("analyze.make_ai", side_effect=lambda p, *_: ais[p.name]):
             totals, _ = play_group((PERSONALITIES, 5))
         seen = [ai.seen for ai in ais.values()]
         self.assertEqual(len(seen[0]), 7)

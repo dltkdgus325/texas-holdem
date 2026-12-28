@@ -4,6 +4,7 @@ python analyze.py                 성향 7가지의 대결
 python analyze.py 참여율           참여율만 서로 다른 AI 7명의 대결
 python analyze.py 공격성           공격성만 다른 대결
 python analyze.py 블러프           블러프만 다른 대결
+python analyze.py 프로             실제 프로 기록을 따라 치는 AI와 성향 7가지의 대결
 python analyze.py 참여율 70000     판 수를 직접 정하기 (많을수록 정확하고 오래 걸림)
 """
 
@@ -18,7 +19,8 @@ from typing import NamedTuple
 from cards import Deck
 from game import Hand, Player
 from play import pad
-from smart_ai import PERSONALITIES, Personality, SmartAI
+from pro_ai import PRO, make_ai
+from smart_ai import PERSONALITIES, Personality
 
 START_CHIPS = 10_000
 SMALL_BLIND, BIG_BLIND = 50, 100
@@ -40,6 +42,7 @@ EXPERIMENTS = {
         for value in (0.0, 0.05, 0.10, 0.20, 0.35, 0.50, 0.80)
     ],
 }
+LINEUPS = {"성향": PERSONALITIES, **EXPERIMENTS, "프로": [PRO, *PERSONALITIES]}
 
 
 # ---- 대결 ----
@@ -90,7 +93,7 @@ def play_group(job):
     count = len(personalities)
     rng = random.Random(group)
     order = rng.sample(range(count), count)  # 누구 옆에 앉는지도 묶음마다 바꿉니다.
-    ais = [SmartAI(personality, rng, SAMPLES) for personality in personalities]
+    ais = [make_ai(personality, rng, SAMPLES) for personality in personalities]
 
     totals = [0] * count
     did = [Counter() for _ in personalities]
@@ -194,9 +197,9 @@ def main():
     words = sys.argv[1:]
     hands = int(words.pop()) if words and words[-1].isdecimal() else DEFAULT_HANDS
     title = words[0] if words else "성향"
-    if title != "성향" and title not in EXPERIMENTS:
-        sys.exit(f"{', '.join(EXPERIMENTS)} 중에서 골라 주세요. 예: python analyze.py 참여율")
-    personalities = EXPERIMENTS.get(title, PERSONALITIES)
+    if title not in LINEUPS:
+        sys.exit(f"{', '.join(LINEUPS)} 중에서 골라 주세요. 예: python analyze.py 참여율")
+    personalities = LINEUPS[title]
 
     workers = max(1, (os.cpu_count() or 2) // 2)  # 컴퓨터가 느려지지 않게 절반만 씁니다.
     print(f"{title} 대결: 약 {hands:,}판을 돌립니다. 잠시 기다려 주세요.")

@@ -1,6 +1,6 @@
 # 텍사스 홀덤
 
-컴퓨터 상대 5~7명과 치는 노리밋 텍사스 홀덤입니다. 상대마다 성향이 다르고, 판이 끝나면 내 행동을 복기할 수 있습니다.
+컴퓨터 상대 5~7명과 치는 노리밋 텍사스 홀덤입니다. 성향이 다른 AI들이나 실제 프로 선수들의 기록을 따라 치는 AI 중에서 상대를 고를 수 있고, 판이 끝나면 내 행동을 복기할 수 있습니다.
 
 ![게임 화면](screenshot.png)
 
@@ -54,6 +54,8 @@ python review.py 전체    지금까지 친 모든 게임
 | `pots.py`, `game.py` | 사이드팟, 베팅과 진행 |
 | `equity.py`, `smart_ai.py` | 승률 계산, AI의 판단과 성향 |
 | `screen.py`, `play_gui.py` | 화면 그리기, 게임 창 |
+| `pro_ai.py`, `pro_stats.json` | 프로 기록을 따라 치는 AI와 그 통계 |
+| `learn_pro.py` | 프로 기록에서 통계 뽑기 |
 | `history.py`, `review.py` | 기록 저장과 복기 |
 | `play.py` | 글자 화면에서 플레이 |
 | `simulate.py` | 무작위 AI로 규칙 오류 찾기 |
@@ -61,3 +63,7 @@ python review.py 전체    지금까지 친 모든 게임
 | `step*_demo.py` | 단계별로 원리를 보여 주는 예제 |
 
 테스트는 `python -m unittest`로 실행하고, 1분쯤 걸립니다.
+
+## 프로 기록의 출처
+
+프로 AI의 통계는 [phh-dataset](https://github.com/uoftcprg/phh-dataset)(MIT 라이선스)에 실린 1만 판에서 뽑았습니다. 프로 선수들이 AI "플루리버스"와 친 판으로, Brown과 Sandholm의 2019년 논문 *Superhuman AI for multiplayer poker*와 함께 공개되었습니다. 원본 기록은 이 저장소에 없습니다.

@@ -15,7 +15,7 @@ import history
 import review
 import screen
 from game import Player, Table
-from play import BIG_BLIND, ME, SMALL_BLIND, START_CHIPS, make_ais
+from play import BIG_BLIND, ME, MIXED_NOTE, PRO_NOTE, SMALL_BLIND, START_CHIPS, make_ais
 from screen import BLUE, GOLD, GRAY, PANEL, RED, WHITE, Button, write
 
 DELAY = 800  # 한 장면을 보여 주는 시간(1000이면 1초)
@@ -29,11 +29,12 @@ class Session:
     file을 정하면 끝난 판을 그 파일에 기록합니다.
     """
 
-    def __init__(self, count, seed, file=None):
+    def __init__(self, count, seed, file=None, pro=False):
         names = ["나"] + [f"컴퓨터{number}" for number in range(1, count)]
         self.players = [Player(name, START_CHIPS) for name in names]
         self.table = Table(self.players, SMALL_BLIND, BIG_BLIND)
-        self.ais = make_ais(count, seed)
+        self.pro = pro  # 상대가 모두 프로 AI인지
+        self.ais = make_ais(count, seed, pro)
         self.seed = seed
         self.number = 0
         self.log = []
@@ -56,7 +57,7 @@ class Session:
         """판이 끝났으면 저장하고 복기를 준비합니다. 화면에는 아직 보여 주지 않습니다."""
         if self.hand.turn is not None:
             return
-        record = history.hand_record(self.hand, ME, self.number, self.seed)
+        record = history.hand_record(self.hand, ME, self.number, self.seed, self.pro)
         self.records.append(record)
         self.feedback.append(review.review_hand(record))
         if self.file is not None:
@@ -134,6 +135,7 @@ class App:
         self.surface = surface
         self.seed = seed
         self.folder = folder  # 기록을 저장할 폴더. None이면 저장하지 않습니다.
+        self.pro = False  # 첫 화면에서 고른 상대. True면 프로 AI
         self.page = None  # 복기 화면을 보는 중이면 그 내용
         self.scroll = 0
         self.scroll_limit = 0
@@ -149,10 +151,13 @@ class App:
 
     # ---- 진행 ----
 
+    def choose_opponents(self, pro):
+        self.pro = pro
+
     def start(self, count):
         seed = random.randrange(10_000) if self.seed is None else self.seed
         file = None if self.folder is None else history.new_file(self.folder)
-        self.session = Session(count, seed, file)
+        self.session = Session(count, seed, file, self.pro)
         self.ended = False
         self.next_step_at = pygame.time.get_ticks() + DELAY
 
@@ -260,8 +265,18 @@ class App:
             rect = (screen.WIDTH - 280, screen.HEIGHT - 70, 220, 50)
             return [Button(rect, "돌아가기 (Space)", self.close_page, keys=space, color=BLUE)]
         if self.session is None:
-            return [
-                Button((410 + index * 145, 400, 130, 60), f"{count}명", start, color=BLUE)
+            opponents = [
+                Button(
+                    (410 + index * 217, 320, 203, 50),
+                    label,
+                    choose,
+                    color=screen.FELT if self.pro == pro else screen.EDGE,
+                )
+                for index, (label, pro) in enumerate((("여러 성향", False), ("프로 선수", True)))
+                for choose in [lambda pro=pro: self.choose_opponents(pro)]
+            ]
+            return opponents + [
+                Button((410 + index * 145, 490, 130, 60), f"{count}명", start, color=BLUE)
                 for index, count in enumerate((6, 7, 8))
                 for start in [lambda count=count: self.start(count)]
             ]
@@ -415,12 +430,13 @@ class App:
 
     def draw_start(self):
         middle = screen.WIDTH // 2
-        write(self.surface, "텍사스 홀덤", 52, WHITE, True, center=(middle, 220))
+        write(self.surface, "텍사스 홀덤", 52, WHITE, True, center=(middle, 160))
         info = f"시작 칩 {START_CHIPS:,}   블라인드 {SMALL_BLIND}/{BIG_BLIND}"
-        write(self.surface, info, 20, GRAY, center=(middle, 290))
-        write(self.surface, "몇 명이서 할까요?", 20, WHITE, center=(middle, 360))
-        note = "상대들은 성향이 모두 다릅니다. 게임이 끝나면 공개합니다."
-        write(self.surface, note, 16, GRAY, center=(middle, 510))
+        write(self.surface, info, 20, GRAY, center=(middle, 225))
+        write(self.surface, "누구와 할까요?", 20, WHITE, center=(middle, 290))
+        note = PRO_NOTE if self.pro else MIXED_NOTE
+        write(self.surface, note, 16, GRAY, center=(middle, 392))
+        write(self.surface, "몇 명이서 할까요?", 20, WHITE, center=(middle, 460))
 
     def draw_end(self):
         session = self.session
