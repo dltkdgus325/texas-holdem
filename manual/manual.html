@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>텍사스 홀덤 게임 설명서</title>
+<style>
+@page { size: A4; margin: 17mm 17mm 18mm; @bottom-center { content: counter(page); font: 9pt "Malgun Gothic", sans-serif; color: #7b8580; } }
+* { box-sizing: border-box; }
+body { margin: 0 auto; max-width: 176mm; font: 10.5pt/1.65 "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; color: #1f2724; word-break: keep-all; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+h1 { font-size: 27pt; line-height: 1.25; margin: 0 0 3mm; }
+h2 { font-size: 16pt; line-height: 1.35; margin: 10mm 0 3mm; color: #1e6248; break-after: avoid; }
+h3 { font-size: 11.5pt; margin: 5mm 0 1.5mm; break-after: avoid; }
+p { margin: 0 0 2.5mm; }
+.lead { font-size: 12pt; color: #46524d; margin-bottom: 5mm; }
+.page { break-before: page; }
+h2.page { margin-top: 0; }
+img { display: block; max-width: 100%; }
+figure { margin: 3mm 0 4mm; break-inside: avoid; }
+figure img { width: 100%; border-radius: 2mm; }
+table { width: 100%; border-collapse: collapse; margin: 2mm 0 4mm; }
+th, td { text-align: left; vertical-align: top; padding: 1.7mm 2.5mm; border-bottom: .3mm solid #d9dfdc; }
+th { font-size: 9.5pt; color: #5a6661; border-bottom-color: #9fb0a8; }
+tr { break-inside: avoid; }
+td:first-child { white-space: nowrap; font-weight: 700; }
+ol, ul { margin: 0 0 3mm; padding-left: 6mm; }
+li { margin-bottom: 1.3mm; }
+.note { background: #eef4f1; border-radius: 2mm; padding: 3mm 4mm; margin: 3mm 0 4mm; break-inside: avoid; }
+.note p:last-child { margin: 0; }
+kbd { font: 700 9.5pt "Malgun Gothic", sans-serif; border: .3mm solid #9fb0a8; border-radius: 1mm; padding: 0 1.6mm; background: #fff; }
+.ranks td { vertical-align: middle; padding: 1.6mm 2.5mm; }
+.ranks img { height: 14.5mm; width: auto; }
+.ranks td:first-child { color: #1e6248; text-align: right; width: 9mm; }
+.ranks b { white-space: nowrap; }
+.legend { columns: 2; column-gap: 8mm; padding-left: 6mm; }
+.legend li { break-inside: avoid; }
+.legend li::marker { font-weight: 700; color: #c53a3a; }
+.chart { table-layout: fixed; }
+.chart td, .chart td:first-child { text-align: center; font-size: 8.5pt; font-weight: 400; padding: 1.15mm 0; border: .3mm solid #fff; background: #edf0ee; color: #75807b; }
+.chart td.a, .chart td.a:first-child { background: #1e6248; color: #fff; font-weight: 700; }
+.chart td.b, .chart td.b:first-child { background: #a9d3c0; color: #12382a; font-weight: 700; }
+.key span { display: inline-block; width: 4mm; height: 4mm; border-radius: 1mm; vertical-align: -0.6mm; margin: 0 1.5mm 0 4mm; }
+.key span:first-child { margin-left: 0; }
+.order td:nth-child(2) { white-space: nowrap; }
+.screen img { width: 84%; margin: 0 auto; }
+</style>
+</head>
+<body>
+
+<h1>텍사스 홀덤 게임 설명서</h1>
+<p class="lead">컴퓨터 상대 5~7명과 치는 노리밋 텍사스 홀덤입니다. 홀덤을 처음 하는 분은 2~4장을 먼저 읽고, 규칙을 아는 분은 5장부터 보시면 됩니다.</p>
+
+<h2>1. 설치하고 켜기 (Windows)</h2>
+<ol>
+<li><b>Python을 설치합니다.</b> python.org/downloads에서 3.10 이상을 받습니다. 설치 첫 화면에서 <b>Add python.exe to PATH</b>를 꼭 체크하세요.</li>
+<li><b>게임을 받습니다.</b> GitHub 페이지에서 초록색 <b>Code</b> 버튼, <b>Download ZIP</b>을 차례로 누르고 압축을 풉니다.</li>
+<li><b>텍사스 홀덤.bat을 더블클릭합니다.</b> 처음 한 번은 검은 창에서 아무 키나 눌러 화면에 필요한 프로그램을 설치합니다. 다음부터는 바로 켜집니다.</li>
+</ol>
+<p>"Windows의 PC 보호" 창이 뜨면 <b>추가 정보</b>, <b>실행</b>을 차례로 누르세요. 인터넷에서 받은 실행 파일에 나오는 안내입니다. 첫 화면에서 6명, 7명, 8명 중 하나를 고르면 게임이 시작됩니다.</p>
+
+<h2>2. 홀덤은 어떤 게임인가요</h2>
+<p>각자 받은 <b>카드 2장</b>과 모두가 함께 쓰는 <b>바닥 카드 5장</b>, 이렇게 7장 중에서 가장 좋은 5장을 만드는 게임입니다. 가장 센 패를 가졌거나, 다른 사람을 모두 폴드하게 만들면 가운데 모인 칩(팟)을 가져갑니다.</p>
+<h3>한 판의 순서</h3>
+<table class="order">
+<tr><th>단계</th><th>깔리는 카드</th><th>하는 일</th></tr>
+<tr><td>블라인드</td><td>없음</td><td>버튼 다음 두 사람이 스몰블라인드 50, 빅블라인드 100을 의무로 냅니다.</td></tr>
+<tr><td>프리플랍</td><td>각자 2장</td><td>내 카드 2장만 보고 첫 번째 베팅을 합니다.</td></tr>
+<tr><td>플랍</td><td>바닥에 3장</td><td>두 번째 베팅</td></tr>
+<tr><td>턴</td><td>바닥에 1장 더</td><td>세 번째 베팅</td></tr>
+<tr><td>리버</td><td>바닥에 1장 더</td><td>마지막 베팅</td></tr>
+<tr><td>쇼다운</td><td>&nbsp;</td><td>카드를 공개해 가장 센 패가 팟을 가져갑니다. 비기면 나눕니다.</td></tr>
+</table>
+<p><b>버튼(D)</b>은 자리 순서를 정하는 표시로, 판마다 시계 방향으로 한 칸씩 옮겨 갑니다. 플랍부터는 버튼 다음 사람이 먼저, 버튼이 마지막에 행동합니다. 남들이 한 것을 보고 정할 수 있는 버튼 자리가 유리합니다. 둘만 남으면 버튼이 스몰블라인드를 냅니다.</p>
+<p>시작 칩은 모두 10,000이고 블라인드는 끝까지 오르지 않습니다. 칩을 다 잃으면 탈락하고, 나 혼자 남으면 이깁니다.</p>
+
+<h2 class="page">3. 족보</h2>
+<p>위로 갈수록 셉니다. 족보가 같으면 더 높은 숫자가 이기고, 그것도 같으면 남은 카드 중 높은 카드(키커)로 정합니다. 무늬끼리는 우열이 없습니다.</p>
+<table class="ranks">
+<tr><td>1</td><td><b>로열 플러시</b><br>같은 무늬의 10, J, Q, K, A</td><td><img src="hand1.png" alt=""></td></tr>
+<tr><td>2</td><td><b>스트레이트 플러시</b><br>같은 무늬로 이어지는 다섯 장</td><td><img src="hand2.png" alt=""></td></tr>
+<tr><td>3</td><td><b>포카드</b><br>같은 숫자 네 장</td><td><img src="hand3.png" alt=""></td></tr>
+<tr><td>4</td><td><b>풀하우스</b><br>같은 숫자 세 장과 두 장</td><td><img src="hand4.png" alt=""></td></tr>
+<tr><td>5</td><td><b>플러시</b><br>같은 무늬 다섯 장</td><td><img src="hand5.png" alt=""></td></tr>
+<tr><td>6</td><td><b>스트레이트</b><br>이어지는 숫자 다섯 장</td><td><img src="hand6.png" alt=""></td></tr>
+<tr><td>7</td><td><b>트리플</b><br>같은 숫자 세 장</td><td><img src="hand7.png" alt=""></td></tr>
+<tr><td>8</td><td><b>투페어</b><br>같은 숫자 두 장이 두 쌍</td><td><img src="hand8.png" alt=""></td></tr>
+<tr><td>9</td><td><b>원페어</b><br>같은 숫자 두 장이 한 쌍</td><td><img src="hand9.png" alt=""></td></tr>
+<tr><td>10</td><td><b>하이카드</b><br>아무것도 없을 때 가장 높은 카드</td><td><img src="hand10.png" alt=""></td></tr>
+</table>
+<p>스트레이트에서 A는 가장 높은 카드(10-J-Q-K-A)도, 1(A-2-3-4-5)도 될 수 있습니다. K-A-2처럼 돌아서 이어지지는 않습니다.</p>
+
+<h2 class="page">4. 내 차례에 할 수 있는 행동</h2>
+<table>
+<tr><th>행동</th><th>뜻</th></tr>
+<tr><td>폴드</td><td>이번 판을 포기합니다. 이미 낸 칩은 돌려받지 못합니다.</td></tr>
+<tr><td>체크</td><td>칩을 내지 않고 차례를 넘깁니다. 아무도 벳하지 않았을 때만 할 수 있습니다.</td></tr>
+<tr><td>콜</td><td>앞사람이 건 금액에 맞춰 냅니다.</td></tr>
+<tr><td>벳</td><td>이번 라운드에서 처음으로 칩을 겁니다. 100부터 걸 수 있습니다.</td></tr>
+<tr><td>레이즈</td><td>앞사람이 건 금액보다 더 올립니다. 직전에 올린 폭만큼은 더 올려야 합니다.</td></tr>
+<tr><td>올인</td><td>가진 칩을 모두 겁니다.</td></tr>
+</table>
+<p>누군가 벳이나 레이즈를 하면 나머지 사람은 콜, 레이즈, 폴드 중 하나를 골라야 합니다. 남은 사람이 모두 같은 금액을 내면 다음 카드가 깔립니다.</p>
+<div class="note"><p><b>레이즈 금액은 "합계"입니다.</b> 이미 100을 낸 상태에서 "레이즈 600"을 누르면 500을 더 내서 이번 라운드에 낸 칩이 600이 됩니다.</p></div>
+
+<h3>올인과 사이드팟</h3>
+<p>칩이 모자라도 가진 만큼만 내고 끝까지 겨룰 수 있습니다. 대신 <b>내가 낸 만큼만</b> 각 상대에게서 딸 수 있고, 나머지는 따로 모아 다른 사람끼리 겨룹니다. 이것이 사이드팟입니다.</p>
+<table>
+<tr><th>A가 100 올인, B와 C가 300씩 냈다면</th><th>금액</th><th>겨루는 사람</th></tr>
+<tr><td>메인팟</td><td>100 × 3 = 300</td><td>A, B, C</td></tr>
+<tr><td>사이드팟</td><td>200 × 2 = 400</td><td>B, C</td></tr>
+</table>
+<p>A의 패가 가장 세면 A는 메인팟 300을 가져가고, 사이드팟 400은 B와 C 중 더 센 사람이 가져갑니다. 아무도 맞추지 못한 칩은 낸 사람에게 돌아갑니다.</p>
+
+<h2 class="page">5. 화면 보는 법</h2>
+<figure class="screen"><img src="screen.png" alt="번호를 붙인 게임 화면"></figure>
+<ol class="legend">
+<li><b>내 카드</b> 나에게만 보입니다.</li>
+<li><b>내 칩</b> 파란 테두리는 내 차례 표시입니다.</li>
+<li><b>버튼(D)</b> 자리 순서를 정하는 표시입니다.</li>
+<li><b>바닥 카드</b> 모두가 함께 씁니다.</li>
+<li><b>팟</b> 방금 건 칩까지 모두 더한 금액입니다.</li>
+<li><b>상대</b> 폴드하면 뒤집힌 카드가 사라집니다.</li>
+<li><b>건 칩</b> 이번 라운드에 낸 금액입니다.</li>
+<li><b>폴드</b> 낼 칩이 없을 때는 눌리지 않습니다.</li>
+<li><b>체크 / 콜</b> 상황에 맞게 바뀝니다.</li>
+<li><b>금액 정하기</b> 막대와 단추로 고릅니다.</li>
+<li><b>벳 / 레이즈</b> 정한 금액을 실제로 겁니다.</li>
+<li><b>기록</b> 지금까지 일어난 일입니다.</li>
+<li><b>그만하기</b> 두 번 눌러야 끝납니다.</li>
+</ol>
+
+<h2>6. 조작법</h2>
+<table>
+<tr><th>하고 싶은 것</th><th>마우스</th><th>키보드</th></tr>
+<tr><td>폴드</td><td>폴드 버튼</td><td><kbd>F</kbd></td></tr>
+<tr><td>체크, 콜</td><td>파란 버튼</td><td><kbd>C</kbd></td></tr>
+<tr><td>벳, 레이즈</td><td>금액을 정한 뒤 노란 버튼</td><td><kbd>R</kbd></td></tr>
+<tr><td>금액 바꾸기</td><td>막대 끌기, <b>+</b> <b>-</b>, 마우스 휠, 최소·팟 1/2·팟·올인</td><td></td></tr>
+<tr><td>빨리 넘기기, 다음 판</td><td>오른쪽 아래 버튼</td><td><kbd>Space</kbd></td></tr>
+<tr><td>이번 판 복기</td><td>판이 끝난 뒤 아래 가운데 버튼</td><td><kbd>V</kbd></td></tr>
+</table>
+<p>금액 쪽의 <b>올인</b>은 금액만 맞춥니다. 노란 버튼을 한 번 더 눌러야 실제로 올인합니다.</p>
+
+<h2 class="page">7. 상대들의 성향</h2>
+<p>상대마다 치는 방식이 다르고, 누가 어떤 성향인지는 게임이 끝나야 공개됩니다. 치면서 맞혀 보세요.</p>
+<table>
+<tr><th>성향</th><th>특징</th><th>상대하는 법</th></tr>
+<tr><td>바위</td><td>아주 좋은 패로만 들어옵니다.</td><td>크게 걸어 오면 웬만하면 물러납니다.</td></tr>
+<tr><td>신중한 콜러</td><td>적게 들어오고 주로 콜합니다.</td><td>갑자기 레이즈하면 조심합니다.</td></tr>
+<tr><td>정석</td><td>적게 들어오지만 강하게 벳합니다.</td><td>좋은 패로만 맞섭니다.</td></tr>
+<tr><td>균형</td><td>모든 면에서 중간입니다.</td><td>팟 오즈를 보고 판단합니다.</td></tr>
+<tr><td>공격수</td><td>많이 들어오고 강하게 벳합니다.</td><td>블러프도 섞여 있으니 괜찮은 패라면 콜해 봅니다.</td></tr>
+<tr><td>구경꾼</td><td>많이 들어오고 주로 콜합니다.</td><td>블러프하지 말고, 좋은 패일 때 크게 겁니다.</td></tr>
+<tr><td>폭주</td><td>거의 다 들어와 계속 벳합니다.</td><td>좋은 패를 기다렸다가 받아 줍니다.</td></tr>
+</table>
+
+<h2>8. 어떤 패로 들어갈까</h2>
+<p>초보자가 가장 많이 하는 실수는 <b>너무 많은 판에 들어가는 것</b>입니다. 아래 표에서 색칠된 패만 골라 들어가 보세요. 앞에서 누가 크게 레이즈했다면 진한 색 쪽으로 더 좁혀야 합니다.</p>
+<table class="chart">
+<tr><td class="a">AA</td><td class="a">AKs</td><td class="a">AQs</td><td class="a">AJs</td><td class="a">A10s</td><td class="b">A9s</td><td class="b">A8s</td><td class="b">A7s</td><td class="b">A6s</td><td class="b">A5s</td><td class="b">A4s</td><td class="b">A3s</td><td class="b">A2s</td></tr>
+<tr><td class="a">AK</td><td class="a">KK</td><td class="a">KQs</td><td class="a">KJs</td><td class="a">K10s</td><td class="b">K9s</td><td class="">K8s</td><td class="">K7s</td><td class="">K6s</td><td class="">K5s</td><td class="">K4s</td><td class="">K3s</td><td class="">K2s</td></tr>
+<tr><td class="a">AQ</td><td class="a">KQ</td><td class="a">QQ</td><td class="a">QJs</td><td class="a">Q10s</td><td class="b">Q9s</td><td class="">Q8s</td><td class="">Q7s</td><td class="">Q6s</td><td class="">Q5s</td><td class="">Q4s</td><td class="">Q3s</td><td class="">Q2s</td></tr>
+<tr><td class="a">AJ</td><td class="b">KJ</td><td class="b">QJ</td><td class="a">JJ</td><td class="a">J10s</td><td class="a">J9s</td><td class="">J8s</td><td class="">J7s</td><td class="">J6s</td><td class="">J5s</td><td class="">J4s</td><td class="">J3s</td><td class="">J2s</td></tr>
+<tr><td class="b">A10</td><td class="b">K10</td><td class="b">Q10</td><td class="b">J10</td><td class="a">10 10</td><td class="a">10 9s</td><td class="b">10 8s</td><td class="">10 7s</td><td class="">10 6s</td><td class="">10 5s</td><td class="">10 4s</td><td class="">10 3s</td><td class="">10 2s</td></tr>
+<tr><td class="">A9</td><td class="">K9</td><td class="">Q9</td><td class="b">J9</td><td class="">10 9</td><td class="a">99</td><td class="b">98s</td><td class="b">97s</td><td class="">96s</td><td class="">95s</td><td class="">94s</td><td class="">93s</td><td class="">92s</td></tr>
+<tr><td class="">A8</td><td class="">K8</td><td class="">Q8</td><td class="">J8</td><td class="">10 8</td><td class="">98</td><td class="b">88</td><td class="b">87s</td><td class="">86s</td><td class="">85s</td><td class="">84s</td><td class="">83s</td><td class="">82s</td></tr>
+<tr><td class="">A7</td><td class="">K7</td><td class="">Q7</td><td class="">J7</td><td class="">10 7</td><td class="">97</td><td class="">87</td><td class="b">77</td><td class="b">76s</td><td class="">75s</td><td class="">74s</td><td class="">73s</td><td class="">72s</td></tr>
+<tr><td class="">A6</td><td class="">K6</td><td class="">Q6</td><td class="">J6</td><td class="">10 6</td><td class="">96</td><td class="">86</td><td class="">76</td><td class="">66</td><td class="">65s</td><td class="">64s</td><td class="">63s</td><td class="">62s</td></tr>
+<tr><td class="">A5</td><td class="">K5</td><td class="">Q5</td><td class="">J5</td><td class="">10 5</td><td class="">95</td><td class="">85</td><td class="">75</td><td class="">65</td><td class="">55</td><td class="">54s</td><td class="">53s</td><td class="">52s</td></tr>
+<tr><td class="">A4</td><td class="">K4</td><td class="">Q4</td><td class="">J4</td><td class="">10 4</td><td class="">94</td><td class="">84</td><td class="">74</td><td class="">64</td><td class="">54</td><td class="">44</td><td class="">43s</td><td class="">42s</td></tr>
+<tr><td class="">A3</td><td class="">K3</td><td class="">Q3</td><td class="">J3</td><td class="">10 3</td><td class="">93</td><td class="">83</td><td class="">73</td><td class="">63</td><td class="">53</td><td class="">43</td><td class="">33</td><td class="">32s</td></tr>
+<tr><td class="">A2</td><td class="">K2</td><td class="">Q2</td><td class="">J2</td><td class="">10 2</td><td class="">92</td><td class="">82</td><td class="">72</td><td class="">62</td><td class="">52</td><td class="">42</td><td class="">32</td><td class="">22</td></tr>
+</table>
+<p class="key"><span style="background:#1e6248"></span>상위 10% <span style="background:#a9d3c0"></span>상위 22%까지 <span style="background:#edf0ee"></span>웬만하면 폴드</p>
+<p>끝에 <b>s</b>가 붙으면 무늬가 같은 두 장, 없으면 무늬가 다른 두 장입니다. 예를 들어 AKs는 같은 무늬의 A와 K입니다. 이 표는 복기에서 쓰는 권장 범위와 같은 기준이며, 자리의 유불리는 반영하지 않았습니다. 22~66 같은 작은 페어는 아주 싸게 볼 수 있을 때만 들어가세요.</p>
+
+<h2 class="page">9. 내 플레이 복기하기</h2>
+<p>치는 도중에는 승률이나 힌트가 나오지 않습니다. 대신 판이 끝난 뒤 <b>이번 판 복기</b>를 누르면 내가 한 결정을 하나씩 평가해 줍니다. 게임이 끝나면 <b>전체 복기</b>에서 습관과 아쉬운 결정을 모아 볼 수 있습니다.</p>
+<figure><img src="review.png" alt="복기 화면"></figure>
+<table>
+<tr><th>화면에 나오는 말</th><th>뜻</th></tr>
+<tr><td>시작 패 상위 9%</td><td>처음 받은 두 장이 모든 조합 중 상위 9%라는 뜻입니다. 숫자가 작을수록 좋습니다.</td></tr>
+<tr><td>권장 범위 22%</td><td>상위 22% 안의 패라면 들어갈 만하다는 뜻입니다. 콜 금액이 클수록 좁아집니다.</td></tr>
+<tr><td>내 승률</td><td>상대가 아무 카드나 들고 있다고 볼 때 내가 이길 확률입니다.</td></tr>
+<tr><td>팟 오즈</td><td>콜이 손해가 아니려면 필요한 최소 승률입니다. 팟이 900이고 콜이 100이면 100 ÷ (900 + 100) = 10%입니다.</td></tr>
+<tr><td>콜 기준</td><td>벳한 상대는 보통 패가 세므로 팟 오즈에 여유를 더한 승률입니다.</td></tr>
+<tr><td>벳 기준</td><td>먼저 벳할 만큼 강하다고 보는 승률입니다.</td></tr>
+</table>
+<p>평가는 이겼는지가 아니라 <b>그때 볼 수 있던 정보</b>로 합니다. 좋은 결정도 질 수 있기 때문입니다. 참고 기준일 뿐 유일한 정답은 아닙니다. 습관에 대한 조언은 30판부터 나옵니다.</p>
+
+<h2>10. 처음 하는 분을 위한 다섯 가지</h2>
+<ol>
+<li><b>약한 패는 바로 버리세요.</b> 열 판 중 두세 판만 들어가도 충분합니다.</li>
+<li><b>들어갈 때는 콜보다 레이즈를 먼저 생각하세요.</b> 상대가 폴드해서 이길 기회가 하나 더 생깁니다.</li>
+<li><b>이 게임의 AI에게는 블러프를 아끼세요.</b> 벳을 받으면 세 번 중 한 번쯤만 폴드합니다.</li>
+<li><b>좋은 패일 때는 충분히 거세요.</b> 팟의 절반에서 팟만큼이 무난합니다.</li>
+<li><b>콜하기 전에 팟 오즈를 계산해 보세요.</b> 이길 확률이 그보다 낮아 보이면 폴드합니다.</li>
+</ol>
+
+<h2 class="page">11. 궁금할 때</h2>
+<h3>더블클릭했는데 "Python 3.10 이상을 찾지 못했습니다"라고 나와요</h3>
+<p>Python이 없거나, 설치할 때 <b>Add python.exe to PATH</b>를 체크하지 않은 경우입니다. 설치 파일을 다시 실행해 체크하고 설치한 뒤 게임을 다시 켜세요.</p>
+<h3>처음 켤 때 설치가 실패해요</h3>
+<p>인터넷 연결을 확인하고 다시 더블클릭하세요. 처음 한 번만 인터넷이 필요하고, 그 뒤로는 없어도 됩니다.</p>
+<h3>압축을 풀지 않고 켜도 되나요</h3>
+<p>안 됩니다. 압축을 모두 푼 폴더에서 켜야 하고, <b>텍사스 홀덤.bat</b>만 따로 옮겨도 켜지지 않습니다. 바탕화면에 두고 싶으면 바로 가기를 만드세요.</p>
+<h3>벳/레이즈 버튼이 안 보여요</h3>
+<p>레이즈할 수 없는 상황입니다. 내 칩이 콜 금액 이하이거나, 남은 상대가 모두 올인했거나, 내가 행동한 뒤 정해진 폭보다 적게 올린 올인만 나왔을 때 그렇습니다.</p>
+<h3>하던 게임을 저장할 수 있나요</h3>
+<p>아니요. 창을 닫으면 그 게임은 끝납니다. 다만 이미 끝난 판의 기록은 남습니다.</p>
+<h3>기록은 어디에 있나요</h3>
+<p>게임 폴더 안의 <b>기록</b> 폴더에 있습니다. 내 컴퓨터에만 저장되고 어디로도 보내지 않습니다. 지우고 싶으면 폴더를 삭제하면 됩니다. 새 버전을 받았을 때는 이 폴더를 새 게임 폴더로 옮기면 이어집니다.</p>
+<h3>지금까지 친 모든 게임을 한꺼번에 복기하고 싶어요</h3>
+<p>게임 폴더에서 터미널을 열고 <b>python review.py 전체</b>를 입력하세요.</p>
+<h3>친구와 함께 칠 수 있나요</h3>
+<p>아니요. 각자 자기 컴퓨터에서 AI와 치는 게임입니다.</p>
+<h3>진짜 돈이 쓰이나요</h3>
+<p>아니요. 칩은 게임 안의 숫자일 뿐입니다.</p>
+
+</body>
+</html>
