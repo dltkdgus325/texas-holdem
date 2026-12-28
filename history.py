@@ -1,0 +1,78 @@
+"""친 판을 파일에 남기고 다시 읽습니다.
+
+게임 하나가 "기록" 폴더의 파일 하나가 되고, 판 하나가 파일의 한 줄이 됩니다.
+상대가 공개하지 않은 카드는 저장하지 않습니다.
+"""
+
+import json
+from datetime import datetime
+from pathlib import Path
+
+from cards import RANK_NAMES, Card
+from game import View
+
+FOLDER = Path(__file__).parent / "기록"
+_RANKS = {name: rank for rank, name in RANK_NAMES.items()}
+
+
+def new_file(folder=FOLDER):
+    """새 게임의 파일 이름. 이름순으로 늘어놓으면 시간순이 됩니다."""
+    return Path(folder) / f"{datetime.now():%Y-%m-%d_%H%M%S}.jsonl"
+
+
+def hand_record(hand, me, number, seed):
+    """끝난 판에서 복기에 필요한 것만 뽑습니다. me는 내 자리 번호입니다."""
+    player = hand.players[me]
+    return {
+        "time": f"{datetime.now():%Y-%m-%d %H:%M:%S}",
+        "seed": seed,
+        "players": len(hand.players),
+        "number": number,
+        "cards": [str(card) for card in player.cards],
+        "board": [str(card) for card in hand.board],
+        "profit": player.chips - hand.start_chips[me],
+        "chips": player.chips,
+        "showdown": me in hand.shown,
+        "log": hand.log,
+        "decisions": [
+            {
+                **decision.view._asdict(),
+                "cards": [str(card) for card in decision.view.cards],
+                "board": [str(card) for card in decision.view.board],
+                "action": decision.action,
+                "raise_to": decision.raise_to,
+            }
+            for decision in hand.decisions
+            if decision.seat == me
+        ],
+    }
+
+
+def save(file, record):
+    file.parent.mkdir(parents=True, exist_ok=True)
+    with file.open("a", encoding="utf-8") as output:
+        output.write(json.dumps(record, ensure_ascii=False) + "\n")
+
+
+def load(file):
+    with Path(file).open(encoding="utf-8") as lines:
+        return [json.loads(line) for line in lines if line.strip()]
+
+
+def files(folder=FOLDER):
+    """저장된 게임들. 오래된 것부터입니다."""
+    return sorted(Path(folder).glob("*.jsonl"))
+
+
+def to_card(text):
+    """"K♦"를 카드로 바꿉니다."""
+    rank = text[:-1]
+    return Card(_RANKS.get(rank) or int(rank), text[-1])
+
+
+def to_view(decision):
+    """저장된 결정에서 그때 보이던 정보를 되살립니다."""
+    fields = {name: decision[name] for name in View._fields}
+    fields["cards"] = tuple(map(to_card, decision["cards"]))
+    fields["board"] = tuple(map(to_card, decision["board"]))
+    return View(**fields)
