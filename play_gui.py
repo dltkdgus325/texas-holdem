@@ -4,9 +4,11 @@ python play_gui.py          새 게임
 python play_gui.py 7        7번 게임 (카드를 섞은 순서가 항상 같음)
 """
 
+import ctypes
 import random
 import sys
 from math import sqrt
+from pathlib import Path
 from typing import NamedTuple
 
 import pygame
@@ -18,6 +20,7 @@ from game import Player, Table
 from play import BIG_BLIND, ME, MIXED_NOTE, PRO_NOTE, SMALL_BLIND, START_CHIPS, make_ais
 from screen import BLUE, GOLD, GRAY, PANEL, RED, WHITE, Button, write
 
+ICON = Path(__file__).parent / "icon" / "window.png"
 DELAY = 800  # 한 장면을 보여 주는 시간(1000이면 1초)
 CHIP_STEP = 50  # 금액 막대와 +, - 단추가 움직이는 단위
 SLIDER = pygame.Rect(424, 667, 226, 24)
@@ -532,8 +535,12 @@ def main():
     except ValueError:
         sys.exit("게임 번호는 숫자로 적어 주세요. 예: python play_gui.py 7")
 
+    if sys.platform == "win32":
+        # 작업 표시줄에 파이썬 대신 이 게임의 아이콘이 나오게 합니다.
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("texas-holdem")
     pygame.init()
     pygame.display.set_caption("텍사스 홀덤")
+    pygame.display.set_icon(pygame.image.load(ICON))
     # 창 크기를 바꾸면 화면도 함께 커지거나 작아집니다.
     flags = pygame.SCALED | pygame.RESIZABLE
     surface = pygame.display.set_mode((screen.WIDTH, screen.HEIGHT), flags)

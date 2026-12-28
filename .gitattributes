@@ -2,3 +2,4 @@
 *.bat -text
 *.png binary
 *.pdf binary
+*.ico binary
