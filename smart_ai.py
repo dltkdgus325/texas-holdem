@@ -26,8 +26,21 @@ PERSONALITIES = [
     Personality("폭주 (거의 다 참여, 계속 벳)", 0.60, 0.90, 0.40),
 ]
 
+# 난이도마다 앉는 상대. analyze.py로 재 보니 많이 따라오기만 하면 가장 많이 잃고,
+# 적게 참여해 강하게 벳하면 가장 많이 벌었습니다.
+EASY = [
+    Personality("구경꾼 (많이 참여, 주로 콜)", 0.50, 0.12, 0.03),
+    Personality("느긋한 콜러 (많이 참여, 벳은 가끔)", 0.55, 0.09, 0.02),
+    Personality("호기심쟁이 (거의 다 참여, 벳은 드묾)", 0.60, 0.06, 0.01),
+]
+HARD = [
+    Personality("정석 (적게 참여, 강하게 벳)", 0.22, 0.75, 0.12),
+    Personality("단단한 정석 (더 적게 참여, 강하게 벳)", 0.18, 0.75, 0.10),
+    Personality("날 선 정석 (조금 더 참여, 더 강하게 벳)", 0.25, 0.80, 0.15),
+]
 
-# ---- 판단 기준. 게임이 끝난 뒤의 복기(review.py)도 같은 기준을 씁니다. ----
+
+# ---- 판단 기준. 복기(review.py)도 플랍부터는 같은 승률 기준을 씁니다. ----
 
 
 def play_range(view, looseness):
@@ -35,6 +48,10 @@ def play_range(view, looseness):
 
     콜 금액이 클수록 더 좋은 패만 고릅니다. 4BB면 범위가 절반이 됩니다.
     """
+    if view.seats < 6:
+        # 상대가 적으면 누군가 더 좋은 패를 들었을 가능성도 작아 그만큼 넓게 참여합니다.
+        # 정석(0.22)이라면 셋일 때 0.46, 둘일 때 0.71이 됩니다.
+        looseness = 1 - (1 - looseness) ** (5 / (view.seats - 1))
     return looseness / sqrt(max(1, view.to_call / view.big_blind))
 
 

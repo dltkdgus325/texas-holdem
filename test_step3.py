@@ -79,7 +79,8 @@ class WholeGameTest(unittest.TestCase):
                 patch("play.SAMPLES", 10),  # 빨리 끝나도록 대충 계산합니다.
                 redirect_stdout(output),
             ):
-                play.play_game(6 + seed % 3, seed, delay=0)
+                level = list(play.LEVELS)[seed % 4]
+                play.play_game(2 + seed % 9, seed, delay=0, level=level)
             won = "축하합니다!" in output.getvalue()
             lost = "만에 탈락했습니다." in output.getvalue()
             self.assertNotEqual(won, lost)

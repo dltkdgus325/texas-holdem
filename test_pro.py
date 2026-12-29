@@ -16,7 +16,7 @@ from cards import Deck
 from game import Hand, Player
 from learn_pro import make_stats, read_choices, replay, to_cards
 from play_gui import App
-from pro_ai import PRO, ProAI, has_draw, load_stats, look_up, make_ai
+from pro_ai import PRO, ProAI, before_flop_key, has_draw, load_stats, look_up, make_ai, place
 from random_ai import RandomAI
 from smart_ai import PERSONALITIES
 
@@ -53,6 +53,7 @@ class ViewTest(unittest.TestCase):
         self.assertEqual((hand.turn, hand.view().position), (0, 0))
         hand.act("call")
         self.assertEqual((hand.turn, hand.view().position), (1, 1))
+        self.assertEqual([place(position, 2) for position in (0, 1)], ["0", "BB"])
 
     def test_raiser_and_last(self):
         hand = self.new_hand(6)
@@ -73,7 +74,7 @@ class ViewTest(unittest.TestCase):
         while hand.turn is not None:
             hand.act("call" if hand.view().to_call else "check")
         record = json.loads(json.dumps(history.hand_record(hand, 3, 1, 1)))
-        del record["pro"]
+        del record["level"]
         for decision in record["decisions"]:
             for name in ("position", "seats", "raiser", "last"):
                 del decision[name]
@@ -136,6 +137,20 @@ class ProTest(unittest.TestCase):
         self.assertLess(raises["7h2d"], raises["AhTd"])
         self.assertLess(raises["AhTd"], raises["AhAd"])
 
+    def test_more_players_behind_means_fewer_hands(self):
+        """6명 게임의 기록이지만 둘이면 더 넓게, 뒤에 사람이 많으면 더 좁게 칩니다."""
+
+        def raises(count):
+            hand = Hand([Player(str(s), 10_000) for s in range(count)], 0, 50, 100, Deck(1))
+            view = hand.view()  # 맨 먼저 행동하는 사람
+            ranks = [step / 100 for step in range(1, 100)]
+            keys = [before_flop_key(view, rank)[:4] for rank in ranks]
+            return sum(look_up(load_stats()["행동"], key)[2] for key in keys)
+
+        shares = [raises(count) for count in (2, 3, 6, 8, 10)]
+        self.assertEqual(shares, sorted(shares, reverse=True))
+        self.assertEqual(len(set(shares)), len(shares))
+
     def test_big_raises_get_more_respect(self):
         hand = Hand([Player(str(s), 10_000) for s in range(6)], 0, 50, 100, Deck(1))
         hand.act("raise", 250)
@@ -151,7 +166,7 @@ class ProTest(unittest.TestCase):
         """인원과 칩이 제각각이고 상대가 마구 쳐도 규칙에 맞게 행동합니다."""
         rng = random.Random(5)
         for number in range(400):
-            chips = [rng.choice((60, 700, 10_000, 45_000)) for _ in range(rng.randint(2, 8))]
+            chips = [rng.choice((60, 700, 10_000, 45_000)) for _ in range(rng.randint(2, 10))]
             players = [Player(str(seat), amount) for seat, amount in enumerate(chips)]
             hand = Hand(players, rng.randrange(len(chips)), 50, 100, Deck(number))
             ais = [rng.choice((ProAI(rng, 5), RandomAI(rng))) for _ in chips]
@@ -174,10 +189,8 @@ class ScreenTest(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as folder:
             app = App(pygame.Surface((screen.WIDTH, screen.HEIGHT)), 3, Path(folder))
-            for label, pro in (("프로 선수", True), ("여러 성향", False), ("프로 선수", True)):
-                next(b for b in app.buttons() if b.label == label).on_click()
-                self.assertEqual(app.pro, pro)
-                app.draw()
+            next(b for b in app.buttons() if b.label == "프로").on_click()
+            app.draw()
             next(b for b in app.buttons() if b.label == "8명").on_click()
             self.assertEqual({ai.personality for ai in app.session.ais.values()}, {PRO})
 
@@ -188,15 +201,20 @@ class ScreenTest(unittest.TestCase):
                     app.act("call" if app.view.to_call else "check")
             app.draw()
             [record] = history.load(history.files(folder)[0])
-            self.assertTrue(record["pro"])
+            self.assertEqual(record["level"], "프로")
 
     def test_review_knows_pros_fold_more(self):
         view = replay(RECORD).decisions[-3].view._replace(cards=tuple(to_cards("4h2c")), to_call=0)
         decision = {**view._asdict(), "action": "raise", "raise_to": 500}
         for name in ("cards", "board"):
             decision[name] = [str(card) for card in getattr(view, name)]
-        for pro, share in ((True, "50%"), (False, "35%")):
-            [item] = review.review_hand({"number": 1, "pro": pro, "decisions": [decision]})
+        for opponents, share in (
+            ({"level": "프로"}, "50%"),
+            ({"level": "보통"}, "30%"),
+            ({"pro": True}, "50%"),  # 난이도가 생기기 전의 기록
+            ({"pro": False}, "30%"),
+        ):
+            [item] = review.review_hand({"number": 1, **opponents, "decisions": [decision]})
             self.assertIn(f"한 명이 {share}쯤", item.comment)
 
 

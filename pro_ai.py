@@ -31,18 +31,30 @@ def _step(value, steps):
     return sum(value >= step for step in steps)
 
 
-def _place(position, seats):
+def place(position, seats):
     """자리 이름. 블라인드가 아니면 버튼까지 남은 칸 수이고, 3칸 이상은 묶습니다."""
     if seats == 2:
-        return "SB" if position == 0 else "BB"  # 둘이면 버튼이 스몰블라인드입니다.
+        return "0" if position == 0 else "BB"  # 둘이면 버튼이 스몰블라인드도 냅니다.
     return {seats - 1: "SB", seats - 2: "BB"}.get(position, str(min(position, 3)))
+
+
+def _as_six_players(view, rank):
+    """프로 기록은 모두 6명 게임입니다. 인원이 다르면 패의 세기를 6명일 때로 바꿔 봅니다."""
+    if view.seats == 2:
+        return rank * 0.75  # 이겨야 할 상대가 하나뿐이라 버튼보다도 넓게 칩니다.
+    behind = view.position + 2  # 버튼까지 남은 사람과 블라인드 두 명
+    if view.raises == 0 and behind > 5 and place(view.position, view.seats) == "3":
+        # 뒤에 다섯 명보다 많이 남았으면 누군가 더 좋은 패를 들었을 가능성이 큽니다.
+        return 1 - (1 - rank) ** (behind / 5)
+    return rank
 
 
 def before_flop_key(view, rank):
     """프리플랍 상황. 앞에 있을수록 중요한 정보입니다."""
+    strength = _as_six_players(view, rank)
     level = min(view.raises, 3)
     raised_before = view.raises >= 2 and view.bet > view.big_blind
-    late = view.raiser is not None and _place(view.raiser, view.seats) in ("0", "1", "SB")
+    late = view.raiser is not None and place(view.raiser, view.seats) in ("0", "1", "SB")
     high, low = sorted((card.rank for card in view.cards), reverse=True)
     suited = "s" if view.cards[0].suit == view.cards[1].suit else ""
 
@@ -50,15 +62,16 @@ def before_flop_key(view, rank):
     usual = USUAL_RAISE.get(level, 1) * view.big_blind
     ratio = (view.bet + view.to_call) / usual
     if level > 0 and ratio > 1.4:
-        return (f"프리{level}", _step(rank * sqrt(ratio), RANK_STEPS), raised_before)
-    return (
+        return (f"프리{level}", _step(strength * sqrt(ratio), RANK_STEPS), raised_before)
+    key = (
         f"프리{level}",
-        _step(rank, RANK_STEPS),
+        _step(strength, RANK_STEPS),
         raised_before,
-        _place(view.position, view.seats),
+        place(view.position, view.seats),
         late,
-        f"{high}-{low}{suited}",
     )
+    # 6명 게임과 다르게 본 상황이면 같은 카드의 기록은 쓰지 않습니다.
+    return key + (f"{high}-{low}{suited}",) if strength == rank else key
 
 
 def has_draw(cards, board):

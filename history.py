@@ -20,13 +20,13 @@ def new_file(folder=FOLDER):
     return Path(folder) / f"{datetime.now():%Y-%m-%d_%H%M%S}.jsonl"
 
 
-def hand_record(hand, me, number, seed, pro=False):
-    """끝난 판에서 복기에 필요한 것만 뽑습니다. me는 내 자리 번호, pro는 상대가 프로 AI인지입니다."""
+def hand_record(hand, me, number, seed, level="보통"):
+    """끝난 판에서 복기에 필요한 것만 뽑습니다. me는 내 자리 번호, level은 난이도입니다."""
     player = hand.players[me]
     return {
         "time": f"{datetime.now():%Y-%m-%d %H:%M:%S}",
         "seed": seed,
-        "pro": pro,
+        "level": level,
         "players": len(hand.players),
         "number": number,
         "cards": [str(card) for card in player.cards],

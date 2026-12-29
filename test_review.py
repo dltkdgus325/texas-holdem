@@ -84,7 +84,7 @@ class JudgeTest(unittest.TestCase):
             (aces, open_pot, "call", None, UNSURE),  # 레이즈가 더 나음
             (aces, open_pot, "fold", None, BAD),
             (aces, raised, "raise", 1200, GOOD),
-            (aces, raised, "call", None, GOOD),
+            (aces, raised, "call", None, UNSURE),
             (trash, open_pot, "fold", None, GOOD),
             (trash, open_pot, "call", None, BAD),
             (trash, raised, "raise", 1200, BAD),
@@ -92,6 +92,52 @@ class JudgeTest(unittest.TestCase):
         ):
             with self.subTest(hole=hole, action=action, raise_to=raise_to, **spot):
                 self.assertEqual(level(view(hole, **spot), action, raise_to), expected)
+
+    def test_seat_matters(self):
+        button, early, small_blind = 0, 3, 5  # 6명일 때의 자리
+        for hole, seat, opponents, action, raise_to, expected in (
+            ("As 4h", button, 2, "raise", 250, GOOD),
+            ("As 4h", button, 2, "fold", None, UNSURE),
+            ("As 4h", early, 5, "raise", 250, BAD),
+            ("As 4h", early, 5, "fold", None, GOOD),
+            ("Qs 8s", button, 2, "fold", None, BAD),
+            ("Ks 9h", small_blind, 1, "call", None, GOOD),
+            ("5h 2c", small_blind, 1, "call", None, BAD),
+        ):
+            with self.subTest(hole=hole, seat=seat, action=action):
+                seen = view(hole, pot=150, to_call=100, opponents=opponents, raises=0)
+                seen = seen._replace(position=seat)
+                self.assertEqual(level(seen, action, raise_to), expected)
+
+    def test_each_caller_in_front_counts_as_one_seat_earlier(self):
+        def button_shares(callers):
+            hand = Hand([Player(str(seat), 10_000) for seat in range(7)], 0, 50, 100, Deck(3))
+            for number in range(4):  # 버튼 앞의 네 명
+                hand.act("call" if number < callers else "fold")
+            seen = hand.view()._replace(cards=view("As 4h").cards)
+            self.assertEqual((seen.position, seen.opponents), (0, callers + 2))
+            [decision] = record((seen, "fold", None))["decisions"]
+            return review.pro_shares(decision)
+
+        for callers in range(4):
+            seen = view("As 4h", pot=150, to_call=100, opponents=callers + 2, raises=0)
+            [decision] = record((seen._replace(position=callers), "fold", None))["decisions"]
+            self.assertEqual(button_shares(callers), review.pro_shares(decision))
+        self.assertLess(button_shares(2)[2], button_shares(0)[2])
+
+    def test_cheap_call_and_all_in(self):
+        cheap = view("Th 6d", pot=1200, to_call=100, opponents=3, raises=1)
+        cheap = cheap._replace(position=4, bet=100, raiser=1)
+        self.assertEqual(level(cheap, "call"), GOOD)
+        self.assertEqual(level(cheap, "fold"), GOOD)
+        # 더 레이즈할 수 없으면 콜이 가장 센 행동입니다.
+        shove = view("As Ah", pot=10_150, to_call=10_000, opponents=3, raises=1)
+        self.assertEqual(level(shove._replace(min_raise_to=None), "call"), GOOD)
+
+    def test_free_check(self):
+        for hole, expected in (("As Ah", UNSURE), ("7s 2h", GOOD)):
+            seen = view(hole, pot=200, raises=0)._replace(position=4, bet=100)
+            self.assertEqual(level(seen, "check"), expected)
 
     def test_after_flop(self):
         strong, weak = "As Ad", "Kh Qd"
@@ -130,16 +176,28 @@ class HabitTest(unittest.TestCase):
             record((before, "call", None), (after, "call", None), (after, "raise", 900)),
             record((before, "fold", None)),
         ]
-        mine = {name: value for name, value, _ in review.habits(records)}
+        mine = {habit.name: habit.mine for habit in review.habits(records)}
         self.assertEqual(mine["참여"], 0.5)
         self.assertEqual(mine["프리플랍 레이즈"], 0.25)
         self.assertAlmostEqual(mine["플랍 후 벳"], 1 / 3)
         self.assertAlmostEqual(mine["벳에 폴드"], 1 / 3)
 
+    def test_compared_with_pros_holding_the_same_cards(self):
+        for hole, low, high in (("As Ah", 0.9, 1), ("7s 2h", 0, 0.1)):
+            seen = view(hole, pot=150, to_call=100, opponents=2, raises=0)
+            play, preflop_raise, *_ = review.habits([record((seen, "fold", None))] * 3)
+            for habit in (play, preflop_raise):
+                self.assertEqual((habit.mine, habit.source), (0, "프로"))
+                self.assertTrue(low <= habit.standard <= high, habit)
+        # 모두 폴드해서 내 차례가 오지 않은 판도 셉니다.
+        self.assertEqual(review.habits([record()])[0].standard, 0)
+
     def test_advice_waits_for_enough_hands(self):
         call = record((view("7s 2h", pot=150, to_call=100, raises=0), "call", None))
         self.assertIn("참고만", review.advice([call] * 5)[0])
-        self.assertIn("너무 많은 판", review.advice([call] * 40)[0])
+        self.assertIn("프로보다 많은 판", review.advice([call] * 40)[0])
+        fold = record((view("As Ah", pot=150, to_call=100, raises=0), "fold", None))
+        self.assertIn("프로보다 적게", review.advice([fold] * 40)[0])
 
 
 class ScreenTest(unittest.TestCase):

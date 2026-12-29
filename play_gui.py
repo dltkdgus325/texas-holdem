@@ -7,6 +7,7 @@ python play_gui.py 7        7번 게임 (카드를 섞은 순서가 항상 같�
 import ctypes
 import random
 import sys
+from functools import partial
 from math import sqrt
 from pathlib import Path
 from typing import NamedTuple
@@ -16,14 +17,68 @@ import pygame
 import history
 import review
 import screen
+import sounds
+from chips import count_chips, draw_pile
 from game import Player, Table
-from play import BIG_BLIND, ME, MIXED_NOTE, PRO_NOTE, SMALL_BLIND, START_CHIPS, make_ais
+from play import (
+    BIG_BLIND,
+    LEVELS,
+    MAX_PLAYERS,
+    ME,
+    MIN_PLAYERS,
+    SMALL_BLIND,
+    START_CHIPS,
+    make_ais,
+)
 from screen import BLUE, GOLD, GRAY, PANEL, RED, WHITE, Button, write
+from toys import MyChips, Toys, between, ease
 
 ICON = Path(__file__).parent / "icon" / "window.png"
 DELAY = 800  # 한 장면을 보여 주는 시간(1000이면 1초)
 CHIP_STEP = 50  # 금액 막대와 +, - 단추가 움직이는 단위
 SLIDER = pygame.Rect(424, 667, 226, 24)
+RAISE_AREA = pygame.Rect(376, 656, 544, 82)  # 금액을 정하고 레이즈하는 곳
+MOVE_TIME = 380  # 칩이 옮겨 가는 시간
+
+
+class ChipMove(NamedTuple):
+    """칩 한 무더기의 이동. 장소는 ("칩", 자리), ("벳", 자리), ("팟", None) 중 하나입니다."""
+
+    start: tuple
+    end: tuple
+    amount: int
+    delay: int = 0
+
+
+def bets_on_table(frame):
+    """자리마다 앞에 놓인 칩. 쇼다운부터는 모두 팟으로 모은 것으로 봅니다."""
+    if frame.winners or frame.shown or frame.text == "--- 쇼다운":
+        return (0,) * len(frame.bets)
+    return frame.bets
+
+
+def chip_moves(before, after):
+    """한 장면에서 다음 장면이 될 때 옮겨진 칩. before가 None이면 판의 첫 장면입니다."""
+    pot = ("팟", None)
+    bets = bets_on_table(after)
+    old_bets = bets_on_table(before) if before else (0,) * len(bets)
+    old_chips = before.chips if before else tuple(map(sum, zip(after.chips, bets)))
+    moves = []
+    for seat, (old_bet, bet) in enumerate(zip(old_bets, bets)):
+        gained = after.chips[seat] - old_chips[seat]
+        if gained < 0:
+            moves.append(ChipMove(("칩", seat), ("벳", seat), -gained))
+        elif gained > 0 and seat not in after.winners:  # 아무도 콜하지 않아 돌려받은 칩
+            moves.append(ChipMove(("벳", seat), ("칩", seat), gained))
+        elif old_bet > bet:
+            moves.append(ChipMove(("벳", seat), pot, old_bet))
+    # 건 칩을 팟에 모은 다음에 이긴 사람에게 보냅니다.
+    delay = MOVE_TIME if moves else 0
+    for seat in set(after.winners):
+        gained = after.chips[seat] - old_chips[seat]
+        if gained > 0:
+            moves.append(ChipMove(pot, ("칩", seat), gained, delay))
+    return moves
 
 
 class Session:
@@ -32,12 +87,12 @@ class Session:
     file을 정하면 끝난 판을 그 파일에 기록합니다.
     """
 
-    def __init__(self, count, seed, file=None, pro=False):
+    def __init__(self, count, seed, file=None, level="보통"):
         names = ["나"] + [f"컴퓨터{number}" for number in range(1, count)]
         self.players = [Player(name, START_CHIPS) for name in names]
         self.table = Table(self.players, SMALL_BLIND, BIG_BLIND)
-        self.pro = pro  # 상대가 모두 프로 AI인지
-        self.ais = make_ais(count, seed, pro)
+        self.level = level
+        self.ais = make_ais(count, seed, level)
         self.seed = seed
         self.number = 0
         self.log = []
@@ -60,7 +115,7 @@ class Session:
         """판이 끝났으면 저장하고 복기를 준비합니다. 화면에는 아직 보여 주지 않습니다."""
         if self.hand.turn is not None:
             return
-        record = history.hand_record(self.hand, ME, self.number, self.seed, self.pro)
+        record = history.hand_record(self.hand, ME, self.number, self.seed, self.level)
         self.records.append(record)
         self.feedback.append(review.review_hand(record))
         if self.file is not None:
@@ -138,7 +193,7 @@ class App:
         self.surface = surface
         self.seed = seed
         self.folder = folder  # 기록을 저장할 폴더. None이면 저장하지 않습니다.
-        self.pro = False  # 첫 화면에서 고른 상대. True면 프로 AI
+        self.level = "보통"  # 첫 화면에서 고른 난이도
         self.page = None  # 복기 화면을 보는 중이면 그 내용
         self.scroll = 0
         self.scroll_limit = 0
@@ -151,21 +206,28 @@ class App:
         self.view = None  # 내 차례일 때 할 수 있는 행동
         self.raise_to = None
         self.dragging = False
+        self.sounds = sounds.ChipSounds()
+        self.toys = Toys(self.sounds.knock)
+        self.moves = []  # 지금 옮겨지는 칩
+        self.moved_at = 0
+        self.drawn = None  # 마지막으로 그린 장면
 
     # ---- 진행 ----
 
-    def choose_opponents(self, pro):
-        self.pro = pro
+    def choose_level(self, level):
+        self.level = level
 
     def start(self, count):
         seed = random.randrange(10_000) if self.seed is None else self.seed
         file = None if self.folder is None else history.new_file(self.folder)
-        self.session = Session(count, seed, file, self.pro)
+        self.session = Session(count, seed, file, self.level)
         self.ended = False
         self.next_step_at = pygame.time.get_ticks() + DELAY
 
     def update(self, now):
         """시간이 되면 다음 장면으로 넘어갑니다."""
+        self.toys.chips.update(now)
+        self.sounds.update(now)
         session = self.session
         if session is None or self.ended:
             return
@@ -226,6 +288,9 @@ class App:
         else:
             self.quit_asked = True
 
+    def switch_sound(self):
+        self.sounds.on = not self.sounds.on
+
     def new_game(self):
         self.session = None
         self.ended = False
@@ -256,6 +321,11 @@ class App:
         self.set_raise(amount)
 
     @property
+    def at_table(self):
+        """테이블이 보이는 화면인지."""
+        return self.session is not None and not self.ended and self.page is None
+
+    @property
     def can_raise(self):
         return self.view is not None and self.view.min_raise_to is not None
 
@@ -268,20 +338,20 @@ class App:
             rect = (screen.WIDTH - 280, screen.HEIGHT - 70, 220, 50)
             return [Button(rect, "돌아가기 (Space)", self.close_page, keys=space, color=BLUE)]
         if self.session is None:
-            opponents = [
+            levels = [
                 Button(
-                    (410 + index * 217, 320, 203, 50),
-                    label,
-                    choose,
-                    color=screen.FELT if self.pro == pro else screen.EDGE,
+                    (299 + index * 164, 320, 150, 50),
+                    level,
+                    partial(self.choose_level, level),
+                    color=screen.FELT if self.level == level else screen.EDGE,
                 )
-                for index, (label, pro) in enumerate((("여러 성향", False), ("프로 선수", True)))
-                for choose in [lambda pro=pro: self.choose_opponents(pro)]
+                for index, level in enumerate(LEVELS)
             ]
-            return opponents + [
-                Button((410 + index * 145, 490, 130, 60), f"{count}명", start, color=BLUE)
-                for index, count in enumerate((6, 7, 8))
-                for start in [lambda count=count: self.start(count)]
+            return levels + [
+                Button(
+                    (256 + index * 82, 500, 72, 60), f"{count}명", partial(self.start, count), color=BLUE
+                )
+                for index, count in enumerate(range(MIN_PLAYERS, MAX_PLAYERS + 1))
             ]
         if self.ended:
             return [
@@ -298,7 +368,12 @@ class App:
 
         quit_label = "한 번 더 누르면 그만둡니다" if self.quit_asked else "그만하기"
         rect = (PANEL.x + 18, PANEL.bottom - 42, PANEL.width - 36, 30)
-        buttons = [Button(rect, quit_label, self.ask_quit)]
+        sound_label = "소리 켬 (M)" if self.sounds.on else "소리 끔 (M)"
+        sound_rect = (PANEL.right - 118, 12, 100, 28)
+        buttons = [
+            Button(rect, quit_label, self.ask_quit),
+            Button(sound_rect, sound_label, self.switch_sound, keys=(pygame.K_m,)),
+        ]
         if self.view is not None:
             return buttons + self.action_buttons()
 
@@ -389,6 +464,8 @@ class App:
         elif event.type == pygame.KEYDOWN:
             self.click(lambda button: event.key in button.keys)
         elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            if self.at_table:
+                self.toys.press(event.pos, pygame.time.get_ticks())
             if self.can_raise and SLIDER.inflate(16, 10).collidepoint(event.pos):
                 self.dragging = True
                 self.slide_to(event.pos[0])
@@ -396,8 +473,11 @@ class App:
                 self.click(lambda button: button.rect.collidepoint(event.pos))
         elif event.type == pygame.MOUSEBUTTONUP:
             self.dragging = False
-        elif event.type == pygame.MOUSEMOTION and self.dragging and self.can_raise:
-            self.slide_to(event.pos[0])
+            self.toys.chips.release(pygame.time.get_ticks())
+        elif event.type == pygame.MOUSEMOTION:
+            self.toys.chips.move(event.pos)
+            if self.dragging and self.can_raise:
+                self.slide_to(event.pos[0])
         elif event.type == pygame.MOUSEWHEEL and self.can_raise:
             self.set_raise(self.raise_to + event.y * BIG_BLIND)
 
@@ -420,7 +500,7 @@ class App:
         elif self.ended:
             self.draw_end()
         else:
-            self.draw_play()
+            self.draw_play(mouse)
         for button in self.buttons():
             button.draw(self.surface, mouse)
 
@@ -436,10 +516,11 @@ class App:
         write(self.surface, "텍사스 홀덤", 52, WHITE, True, center=(middle, 160))
         info = f"시작 칩 {START_CHIPS:,}   블라인드 {SMALL_BLIND}/{BIG_BLIND}"
         write(self.surface, info, 20, GRAY, center=(middle, 225))
-        write(self.surface, "누구와 할까요?", 20, WHITE, center=(middle, 290))
-        note = PRO_NOTE if self.pro else MIXED_NOTE
-        write(self.surface, note, 16, GRAY, center=(middle, 392))
-        write(self.surface, "몇 명이서 할까요?", 20, WHITE, center=(middle, 460))
+        write(self.surface, "난이도", 20, WHITE, center=(middle, 290))
+        write(self.surface, LEVELS[self.level].note, 16, GRAY, center=(middle, 392))
+        write(self.surface, "몇 명이서 할까요?", 20, WHITE, center=(middle, 452))
+        hint = "나를 포함한 인원입니다. 누르면 바로 시작합니다."
+        write(self.surface, hint, 15, GRAY, center=(middle, 480))
 
     def draw_end(self):
         session = self.session
@@ -453,25 +534,99 @@ class App:
         write(self.surface, title, 42, GOLD, True, center=(middle, 110))
         info = f"{session.number}번째 판까지   내 칩 {chips:,} (시작 {START_CHIPS:,})"
         write(self.surface, info, 20, WHITE, center=(middle, 170))
-        write(self.surface, "상대들의 성향", 20, GRAY, True, center=(middle, 240))
+        title = f"상대들의 성향 (난이도 {session.level})"
+        write(self.surface, title, 20, GRAY, True, center=(middle, 240))
+        gap = min(44, 340 // len(session.ais))  # 상대가 많으면 줄 사이를 좁힙니다.
         for index, (seat, ai) in enumerate(session.ais.items()):
-            y = 285 + index * 44
+            y = 285 + index * gap
             name = session.players[seat].name
             write(self.surface, name, 19, WHITE, True, midright=(middle - 90, y))
             write(self.surface, ai.personality.name, 19, GRAY, midleft=(middle - 65, y))
 
-    def draw_play(self):
+    def place(self, kind, seat):
+        """칩이 놓이는 곳의 좌표."""
+        count = len(self.session.players)
+        if kind == "팟":
+            return screen.POT_SPOT
+        if kind == "벳":
+            return screen.bet_spot(seat, count)
+        return MyChips.SPOT if seat == ME else screen.stack_spot(seat, count)
+
+    def track_moves(self, now):
+        """장면이 바뀌었으면 칩을 옮기기 시작합니다."""
+        session = self.session
+        drawn = (session, session.number, session.position)
+        if drawn != self.drawn:
+            before = session.hand.frames[session.position - 1] if session.position else None
+            self.moves = chip_moves(before, session.frame)
+            self.moved_at = now
+            self.drawn = drawn
+        arrived = [m for m in self.moves if now >= self.moved_at + m.delay + MOVE_TIME]
+        if arrived:
+            self.moves = [move for move in self.moves if move not in arrived]
+            chips = sum(count for move in arrived for _, count in count_chips(move.amount))
+            self.sounds.pour(now, chips)
+
+    def coming(self, *place):
+        """그곳으로 오고 있어서 아직 쌓이지 않은 칩."""
+        return sum(move.amount for move in self.moves if move.end == place)
+
+    def draw_moves(self, now):
+        for move in self.moves:
+            passed = (now - self.moved_at - move.delay) / MOVE_TIME
+            if passed >= 0:
+                spot = between(self.place(*move.start), self.place(*move.end), ease(passed))
+                draw_pile(self.surface, move.amount, spot, 20)
+
+    def preview(self, mouse):
+        """콜이나 레이즈 버튼에 마우스를 올리면 걸게 될 금액. 아니면 None."""
+        view = self.view
+        if view is None:
+            return None
+        if self.can_raise and (self.dragging or RAISE_AREA.collidepoint(mouse)):
+            return self.raise_to
+        call = self.action_buttons()[1]
+        return view.bet + view.to_call if call.rect.collidepoint(mouse) and view.to_call else None
+
+    def draw_play(self, mouse):
         session, surface = self.session, self.surface
         frame, hand = session.frame, session.hand
-        # 판이 끝나면 팟 금액 대신 누가 가져갔는지 보여 줍니다.
-        message = frame.text if frame.winners else f"팟 {frame.pot:,}"
-        screen.draw_table(surface, frame.board, message)
+        now = pygame.time.get_ticks()
+        self.track_moves(now)
+        self.toys.chips.set_amount(frame.chips[ME] - self.coming("칩", ME))
+
+        # 판이 끝나면 누가 가져갔는지 보여 줍니다.
+        screen.draw_table(surface, frame.board, frame.text if frame.winners else "")
+        self.toys.draw_corners(surface, now, mouse)
         screen.draw_log(surface, session.log)
+        bets = bets_on_table(frame)
+        # 이긴 사람에게 가기 전까지는 칩이 팟에 남아 있는 것으로 그립니다.
+        waiting = sum(
+            move.amount
+            for move in self.moves
+            if move.start[0] == "팟" and now < self.moved_at + move.delay
+        )
+        piled = frame.pot - sum(bets) - self.coming("팟", None) + waiting
+        if frame.pot > 0 or piled > 0:
+            screen.draw_pot(surface, frame.pot or piled, piled)
 
         labels = session.labels()
         turn = hand.turn if session.caught_up else None
         for seat, player in enumerate(session.players):
             self.draw_player(seat, player, frame, labels.get(seat), seat == turn)
+        preview = self.preview(mouse)
+        for seat, bet in enumerate(bets):
+            spot = self.place("벳", seat)
+            if seat == ME and preview:
+                screen.draw_bet(surface, spot, preview, preview, True, preview=True)
+            elif bet > 0:
+                piled = bet - self.coming("벳", seat)
+                screen.draw_bet(surface, spot, bet, piled, seat == ME)
+        self.draw_moves(now)
+        self.toys.chips.draw(surface, now)
+        if self.toys.chips.touches(mouse):
+            hint = "클릭: 칩 섞기   끌기: 들었다 놓기"
+            write(surface, hint, 13, GRAY, center=(MyChips.SPOT[0], 650))
 
         if session.hand_over:
             change = session.players[ME].chips - session.chips_before
@@ -516,10 +671,11 @@ class App:
             winner=seat in frame.winners,
             dim=folded or not in_hand,
         )
+        if not is_me:
+            piled = chips - self.coming("칩", seat)
+            screen.draw_stack(surface, self.place("칩", seat), piled)
         if seat == self.session.hand.button:
             screen.draw_dealer_button(surface, center, is_me)
-        if frame.bets[seat] > 0:
-            screen.draw_bet(surface, center, frame.bets[seat], is_me)
         if folded and in_hand:
             label = "폴드"
         if seat in frame.winners:
@@ -538,6 +694,7 @@ def main():
     if sys.platform == "win32":
         # 작업 표시줄에 파이썬 대신 이 게임의 아이콘이 나오게 합니다.
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("texas-holdem")
+    sounds.prepare()
     pygame.init()
     pygame.display.set_caption("텍사스 홀덤")
     pygame.display.set_icon(pygame.image.load(ICON))
@@ -552,7 +709,12 @@ def main():
         for event in pygame.event.get():
             app.handle(event)
         app.update(pygame.time.get_ticks())
-        app.draw(pygame.mouse.get_pos())
+        mouse = pygame.mouse.get_pos()
+        app.draw(mouse)
+        over_toy = app.at_table and app.toys.touches(mouse)
+        pygame.mouse.set_cursor(
+            pygame.SYSTEM_CURSOR_HAND if over_toy else pygame.SYSTEM_CURSOR_ARROW
+        )
         pygame.display.flip()
         clock.tick(60)
     pygame.quit()

@@ -91,7 +91,7 @@ def play_hand(table, ai, seed, stats):
     stats["사이드팟이 2개 이상인 판"] += len(hand.results) > 2
     stats["팟을 나눠 가진 판"] += any(len(winners) > 1 for _, winners in hand.results)
     stats["둘이서 한 판"] += dealt_in == 2
-    stats["6~8명이 한 판"] += dealt_in >= 6
+    stats["9~10명이 한 판"] += dealt_in >= 9
 
 
 def simulate(hands, seed=0):
@@ -99,7 +99,7 @@ def simulate(hands, seed=0):
 
     두 가지 테이블을 번갈아 씁니다. 탈락만 있으면 금방 둘만 남기 때문입니다.
     - 한 명만 남을 때까지 치는 테이블: 인원이 줄어드는 상황을 확인
-    - 칩을 잃으면 무작위로 채워 주는 테이블: 6~8명이 서로 다른 칩으로 치는 상황을 확인
+    - 칩을 잃으면 무작위로 채워 주는 테이블: 2~10명이 서로 다른 칩으로 치는 상황을 확인
     """
     rng = random.Random(seed)
     ai = RandomAI(rng)
@@ -109,7 +109,7 @@ def simulate(hands, seed=0):
     hands_left = 0
     for number in range(1, hands + 1):
         if table is None or table.is_over or (refill and hands_left == 0):
-            count = rng.randint(6, 8)
+            count = rng.randint(2, 10)
             players = [Player(f"AI{i + 1}", START_CHIPS) for i in range(count)]
             table = Table(players, SMALL_BLIND, BIG_BLIND)
             stats["새로 시작한 게임"] += 1

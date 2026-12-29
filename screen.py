@@ -2,10 +2,12 @@
 
 import math
 import re
+from functools import lru_cache
 
 import pygame
 
 from cards import SUITS
+from chips import draw_pile
 
 WIDTH, HEIGHT = 1240, 760
 TABLE = pygame.Rect(0, 0, 930, 640)  # 테이블이 놓이는 곳
@@ -34,9 +36,15 @@ def font(size, bold=False):
     return _fonts[size, bold]
 
 
+@lru_cache(maxsize=1024)
+def _text_image(text, size, color, bold):
+    """같은 글자를 매번 새로 그리지 않도록 기억해 둡니다."""
+    return font(size, bold).render(text, True, color)
+
+
 def write(surface, text, size, color, bold=False, **position):
     """글자를 씁니다. 위치는 center=(x, y)나 topleft=(x, y)처럼 정합니다."""
-    image = font(size, bold).render(text, True, color)
+    image = _text_image(text, size, color, bold)
     surface.blit(image, image.get_rect(**position))
 
 
@@ -54,6 +62,7 @@ def write_log_line(surface, text, size, color, topleft):
             x += font(size).size(part)[0]
 
 
+@lru_cache(maxsize=1024)
 def wrap(text, size, width):
     """width보다 긴 글을 여러 줄로 나눕니다."""
     lines = [""]
@@ -63,7 +72,7 @@ def wrap(text, size, width):
             lines.append(word)
         else:
             lines[-1] = longer
-    return lines
+    return tuple(lines)
 
 
 # ---- 카드 ----
@@ -124,18 +133,46 @@ def draw_card(surface, card, rect):
 # ---- 테이블 ----
 
 
+# 9명부터는 둥글게 놓으면 겹쳐서 왼쪽 셋, 위, 오른쪽 셋으로 나눕니다.
+_LEFT = ((160, 486), (92, 344), (135, 202))
+_RIGHT = ((795, 202), (838, 344), (757, 486))
+CROWDED = {
+    9: (*_LEFT, (345, 95), (585, 95), *_RIGHT),
+    10: (*_LEFT, (300, 95), (465, 95), (630, 95), *_RIGHT),
+}
+
+
 def seat_center(seat, count):
     """자리 이름표의 가운데. 0번(나)이 아래 가운데이고 시계 방향으로 돕니다."""
     if seat == 0:
         return TABLE.centerx, 602
+    if count in CROWDED:
+        return CROWDED[count][seat - 1]
     angle = math.radians(90 + 360 / count * seat)
     return TABLE.centerx + 375 * math.cos(angle), 318 + 212 * math.sin(angle)
 
 
-def _toward_center(point, amount):
-    """point에서 테이블 가운데 쪽으로 amount(0~1)만큼 옮긴 곳."""
-    x, y = point
-    return x + (TABLE.centerx - x) * amount, y + (300 - y) * amount
+def stack_spot(seat, count):
+    """상대의 남은 칩을 쌓는 곳의 바닥 가운데. 카드 옆입니다."""
+    x, y = seat_center(seat, count)
+    return x + 57, y - 28
+
+
+def bet_spot(seat, count):
+    """건 칩을 놓는 곳의 바닥 가운데."""
+    if seat == 0:
+        return TABLE.centerx, 468
+    x, y = seat_center(seat, count)
+    if y < 110:  # 맨 위 자리는 바로 아래에, 나머지는 이름표 옆의 안쪽에 놓습니다.
+        x += (TABLE.centerx - x) * 0.35
+    else:
+        # 왼쪽 자리는 이름표 옆에 남은 칩이 쌓여 있어 조금 더 띄웁니다.
+        middle = TABLE.centerx
+        x = min(x + 130, middle - 54) if x < middle else max(x - 120, middle + 54)
+    return x, min(max(y - 14, 222), 412)  # 가운데 카드와 이름표를 가리지 않는 높이
+
+
+POT_SPOT = (TABLE.centerx, 412)
 
 
 def draw_table(surface, board, message):
@@ -172,13 +209,18 @@ def draw_seat_cards(surface, center, cards, is_me):
     """이름표 위에 카드 두 장을 그립니다. None은 뒷면입니다."""
     width, height = (68, 96) if is_me else (46, 65)
     x, y = center
+    if not is_me:
+        x -= 17  # 오른쪽에 남은 칩을 쌓을 자리를 둡니다.
     for index, card in enumerate(cards):
         left = x - width - 2 + index * (width + 4)
         draw_card(surface, card, (left, y - 27 - height, width, height))
 
 
+LABEL_COLORS = {"벳": (160, 108, 24), "레이즈": (160, 108, 24), "콜": (44, 90, 164)}
+
+
 def draw_label(surface, center, text, is_me):
-    """방금 한 행동을 이름표 아래(나는 오른쪽)에 붙입니다."""
+    """방금 한 행동을 이름표 아래(나는 오른쪽)에 붙입니다. 칩을 건 행동은 색을 칠합니다."""
     x, y = center
     width = font(14).size(text)[0] + 18
     rect = pygame.Rect(0, 0, width, 22)
@@ -186,16 +228,42 @@ def draw_label(surface, center, text, is_me):
         rect.midleft = (x + 94, y)
     else:
         rect.midtop = (x, y + 28)
-    pygame.draw.rect(surface, INK, rect, border_radius=11)
+    color = RED if "올인" in text else LABEL_COLORS.get(text.split(" ")[0], INK)
+    pygame.draw.rect(surface, color, rect, border_radius=11)
     pygame.draw.rect(surface, EDGE, rect, 1, border_radius=11)
     write(surface, text, 14, WHITE, center=rect.center)
 
 
-def draw_bet(surface, center, amount, is_me):
-    x, y = (center[0], 440) if is_me else _toward_center(center, 0.42)
-    pygame.draw.circle(surface, GOLD, (x - 24, y), 9)
-    pygame.draw.circle(surface, (150, 108, 32), (x - 24, y), 9, 2)
-    write(surface, f"{amount:,}", 17, WHITE, True, midleft=(x - 10, y))
+def draw_stack(surface, spot, amount):
+    """상대에게 남은 칩."""
+    draw_pile(surface, amount, spot, 15, room=48)
+
+
+def _write_amount(surface, text, color, **position):
+    """칩 옆에 붙이는 금액. 초록 바탕에서 잘 보이도록 어두운 판 위에 씁니다."""
+    rect = pygame.Rect(0, 0, font(17, True).size(text)[0] + 18, 24)
+    for name, value in position.items():  # 예: midtop=(x, y)
+        setattr(rect, name, value)
+    pygame.draw.rect(surface, (14, 44, 33), rect, border_radius=12)
+    write(surface, text, 17, color, True, center=rect.center)
+
+
+def draw_bet(surface, spot, amount, piled, is_me, preview=False):
+    """건 칩과 금액. piled는 지금 쌓여 보이는 칩, preview는 아직 걸지 않은 금액인지입니다."""
+    x, y = spot
+    width = draw_pile(surface, piled, spot, 24 if is_me else 20, alpha=150 if preview else 255)
+    color = GOLD if preview else WHITE
+    if is_me:  # 아래에 내 카드가 있어 옆에 씁니다.
+        _write_amount(surface, f"{amount:,}", color, midleft=(x + max(width, 24) / 2 + 8, y - 14))
+    else:
+        _write_amount(surface, f"{amount:,}", color, midtop=(x, y + 4))
+
+
+def draw_pot(surface, amount, piled):
+    """팟 금액과, 앞 라운드까지 가운데로 모인 칩."""
+    x, y = POT_SPOT
+    draw_pile(surface, piled, (x - 52, y), 24)
+    write(surface, f"팟 {amount:,}", 22, WHITE, True, midleft=(x + 6, y - 18))
 
 
 def draw_dealer_button(surface, center, is_me):

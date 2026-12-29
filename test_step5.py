@@ -173,7 +173,7 @@ class WholeGameTest(GuiTest):
         endings = Counter()
         for seed in range(10):
             rng = random.Random(seed)
-            app = self.new_app(6 + seed % 3, seed)
+            app = self.new_app(2 + seed % 9, seed)
             while not app.ended:
                 self.run_until_stop(app)
                 app.draw()
