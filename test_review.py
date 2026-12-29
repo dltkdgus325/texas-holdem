@@ -1,5 +1,6 @@
 """기록과 복기 확인. 실행: python -m unittest test_review"""
 
+import importlib.util
 import io
 import json
 import tempfile
@@ -61,6 +62,16 @@ class HistoryTest(unittest.TestCase):
         self.assertEqual([r["number"] for r in records], [1, 2])
         self.assertEqual([history.to_view(d) for d in records[0]["decisions"]], views)
         self.assertEqual(records[0]["profit"], hand.players[0].chips - 1000)
+
+    def test_exe_keeps_records_next_to_itself(self):
+        """exe가 풀리는 임시 폴더에 저장하면 게임을 끌 때 기록이 사라집니다."""
+        spec = importlib.util.spec_from_file_location("history_in_exe", history.__file__)
+        module = importlib.util.module_from_spec(spec)
+        exe = str(Path("어딘가") / "텍사스 홀덤.exe")
+        with patch("sys.frozen", True, create=True), patch("sys.executable", exe):
+            spec.loader.exec_module(module)
+        self.assertEqual(module.FOLDER, Path("어딘가") / "기록")
+        self.assertEqual(history.FOLDER, Path(history.__file__).parent / "기록")
 
     def test_unshown_cards_are_not_saved(self):
         hand, _ = self.play_one_hand()

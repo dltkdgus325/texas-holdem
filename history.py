@@ -5,13 +5,16 @@
 """
 
 import json
+import sys
 from datetime import datetime
 from pathlib import Path
 
 from cards import RANK_NAMES, Card
 from game import View
 
-FOLDER = Path(__file__).parent / "기록"
+# exe는 켤 때마다 임시 폴더에 풀렸다가 지워지므로, 기록은 exe 파일 옆에 남깁니다.
+_IS_EXE = getattr(sys, "frozen", False)
+FOLDER = Path(sys.executable if _IS_EXE else __file__).parent / "기록"
 _RANKS = {name: rank for rank, name in RANK_NAMES.items()}
 
 

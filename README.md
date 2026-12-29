@@ -65,6 +65,7 @@ python review.py 전체    지금까지 친 모든 게임
 | `play.py` | 글자 화면에서 플레이 |
 | `simulate.py` | 무작위 AI로 규칙 오류 찾기 |
 | `analyze.py` | AI끼리 대결시키고 통계 내기 |
+| `make_exe.py` | Python 없이 켜지는 exe 만들기 |
 | `step*_demo.py` | 단계별로 원리를 보여 주는 예제 |
 
 테스트는 `python -m unittest`로 실행하고, 1분쯤 걸립니다.
