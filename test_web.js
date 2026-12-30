@@ -7,6 +7,7 @@ import { decode, handName, scoreHand } from "./docs/js/hands.js";
 import { makeLayout } from "./docs/js/layout.js";
 import * as levels from "./docs/js/levels.js";
 import { loadStats, PRO } from "./docs/js/pro_ai.js";
+import { likelyHands, winRateAgainst } from "./docs/js/ranges.js";
 import * as review from "./docs/js/review.js";
 import { Rng } from "./docs/js/rng.js";
 import { PERSONALITIES } from "./docs/js/smart_ai.js";
@@ -149,6 +150,21 @@ async function run() {
     const ai = levels.makeAI(personality, givenNumbers(numbers));
     ai.winRate = knownWin;
     return [ai.decide(toView(view)), answer];
+  });
+
+  compare("상대의 행동", cases.hands, ({ chips, button, deck, actions, others }) => {
+    const players = chips.map((amount, seat) => new Player(`컴퓨터${seat}`, amount));
+    const hand = new Hand(players, button, 50, 100, new Deck(deck.map(toCard)));
+    for (const action of actions) hand.act(...action);
+    return [review.handRecord(hand, 0, 1, "보통").decisions.map((made) => made.others), others];
+  });
+
+  compare("상대의 패", cases.ranges, ({ cards, board, others, seats, weights, win }) => {
+    const mine = [cards.map(toCard), board.map(toCard)];
+    const opponents = others.map((actions) => likelyHands(...mine, actions, seats));
+    const rate = winRateAgainst(...mine, opponents, 8000, new Rng());
+    const near = Math.abs(rate - win) < 0.03 ? win : rate;
+    return [[opponents.map((opponent) => opponent.weights), near], [weights, win]];
   });
 
   const { records, items, habits } = cases.reviews;

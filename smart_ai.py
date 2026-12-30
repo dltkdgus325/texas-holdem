@@ -40,7 +40,7 @@ HARD = [
 ]
 
 
-# ---- 판단 기준. 복기(review.py)도 플랍부터는 같은 승률 기준을 씁니다. ----
+# ---- 판단 기준 ----
 
 
 def play_range(view, looseness):

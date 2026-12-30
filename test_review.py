@@ -63,6 +63,22 @@ class HistoryTest(unittest.TestCase):
         self.assertEqual([history.to_view(d) for d in records[0]["decisions"]], views)
         self.assertEqual(records[0]["profit"], hand.players[0].chips - 1000)
 
+    def test_remembers_what_the_others_did(self):
+        players = [Player(str(seat), 10_000) for seat in range(4)]
+        hand = Hand(players, 0, 50, 100, Deck(3))  # 1과 2가 블라인드, 3이 먼저 행동합니다.
+        for action, raise_to in (
+            *(("raise", 300), ("call", None), ("fold", None), ("call", None)),
+            *(("raise", 500), ("call", None), ("raise", 1500), ("fold", None), ("fold", None)),
+        ):
+            hand.act(action, raise_to)
+        self.assertIsNone(hand.turn)
+        first, second = history.hand_record(hand, 0, 1, 7)["decisions"]
+        self.assertEqual(first["others"], [[], [], [[0, "raise", 0]]])
+        self.assertEqual(
+            second["others"],
+            [[[0, "call", 1], [3, "raise", 0]], [[0, "raise", 0], [3, "call", 1]]],
+        )
+
     def test_exe_keeps_records_next_to_itself(self):
         """exe가 풀리는 임시 폴더에 저장하면 게임을 끌 때 기록이 사라집니다."""
         spec = importlib.util.spec_from_file_location("history_in_exe", history.__file__)
@@ -168,6 +184,24 @@ class JudgeTest(unittest.TestCase):
             with self.subTest(hole=hole, action=action, **spot):
                 seen = view(hole, self.BOARD, **spot)
                 self.assertEqual(level(seen, action, raise_to), expected)
+
+    def test_bet_makes_my_hand_look_weaker(self):
+        """상대가 레이즈하고 벳까지 했으면 A 하이로는 폴드가 맞습니다."""
+        seen = view("Ac 2d", "Jd Qd 3s", pot=938, to_call=350, raises=1)
+        saved = record((seen, "fold", None))
+        for others in (None, [[[0, "raise", 0], [3, "raise", 0]]]):  # None은 예전 기록
+            if others:
+                saved["decisions"][0]["others"] = others
+            self.assertEqual(review.review_hand(saved)[0].level, GOOD)
+
+    def test_calling_needs_more_when_bets_can_follow(self):
+        turn = view("As Kd", "Ah 9d 4c 2s", pot=900, to_call=300)
+        self.assertAlmostEqual(review._needed_win_rate(turn), 0.35)
+        early = view("9s 6s", "", pot=900, to_call=100)
+        self.assertAlmostEqual(review._needed_win_rate(early), 0.13)
+        river = view("As Kd", "Ah 9d 4c 2s 7h", pot=900, to_call=300)
+        self.assertAlmostEqual(review._needed_win_rate(river), 0.25)
+        self.assertAlmostEqual(review._needed_win_rate(turn._replace(min_raise_to=None)), 0.25)
 
     def test_winning_or_losing_does_not_change_feedback(self):
         spot = (view("7s 2h", pot=150, to_call=100, opponents=5, raises=0), "call", None)

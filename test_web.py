@@ -29,6 +29,7 @@ from game import Hand, Player
 from hands import best_hand, hand_name
 from pro_ai import PRO, ProAI
 from random_ai import RandomAI
+from ranges import likely_hands, win_rate_against
 from smart_ai import PERSONALITIES, SmartAI
 
 HERE = Path(__file__).parent
@@ -126,12 +127,16 @@ def play_hands(rng):
         ]
         while hand.turn is not None:
             hand.act(*ais[hand.turn].decide(hand.view()))
+        level = rng.choice(list(play.LEVELS))
+        record = history.hand_record(hand, 0, number + 1, 0, level)
+        records.append(record)
         hands.append(
             {
                 "chips": chips,
                 "button": button,
                 "deck": order,
                 "actions": [[d.action, d.raise_to] for d in hand.decisions],
+                "others": [decision["others"] for decision in record["decisions"]],
                 "views": [view_dict(d.view) for d in hand.decisions],
                 "frames": [
                     {**f._asdict(), "board": names(f.board)} for f in hand.frames
@@ -139,8 +144,6 @@ def play_hands(rng):
             }
         )
         views += [d.view for d in hand.decisions]
-        level = rng.choice(list(play.LEVELS))
-        records.append(history.hand_record(hand, 0, number + 1, 0, level))
     return hands, views, records
 
 
@@ -156,6 +159,26 @@ def ai_cases(views, rng):
             ai = SmartAI(personality, GivenNumbers(numbers))
         action = ai.decide(view)
         cases.append([view_dict(view), personality.name, numbers, list(action)])
+    return cases
+
+
+def range_cases(records, rng):
+    """상대의 행동으로 좁힌 패의 무게와 승률."""
+    decisions = [decision for record in records for decision in record["decisions"]]
+    cases = []
+    for decision in rng.sample(decisions, 30):
+        view = history.to_view(decision)
+        seen = [
+            likely_hands(view.cards, view.board, actions, view.seats)
+            for actions in decision["others"]
+        ]
+        cases.append(
+            {
+                **{name: decision[name] for name in ("cards", "board", "others", "seats")},
+                "weights": [weights for _, weights in seen],
+                "win": win_rate_against(view.cards, view.board, seen, 8000, rng),
+            }
+        )
     return cases
 
 
@@ -183,7 +206,7 @@ def make_cases():
     with (
         patch("smart_ai.win_rate", known_win),
         patch("pro_ai.win_rate", known_win),
-        patch("review.win_rate", known_win),
+        patch("review.win_rate_against", known_win),
     ):
         decisions, reviews = ai_cases(views, rng), review_cases(records)
     # 같은 숫자 조합과 무늬가 같은지만 다르면 되므로 1326가지를 모두 해 볼 필요는 없습니다.
@@ -201,6 +224,7 @@ def make_cases():
         "hands": hands,
         "decisions": decisions,
         "reviews": reviews,
+        "ranges": range_cases(records, rng),
         "odds": odds,
         "levels": {
             level: {
@@ -305,7 +329,7 @@ class WebTest(unittest.TestCase):
         if browser is None:
             self.skipTest("Edge나 Chrome이 없습니다.")
         results = solve_in_browser(browser, make_cases())
-        self.assertGreaterEqual(len(results), 11, results)
+        self.assertGreaterEqual(len(results), 13, results)
         for name, wrong in results.items():
             with self.subTest(name):
                 self.assertEqual(wrong, [], name)

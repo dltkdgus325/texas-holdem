@@ -13,9 +13,9 @@ from math import prod
 from typing import NamedTuple, Optional
 
 import history
-from equity import pot_odds, starting_hand_rank, win_rate
+from equity import pot_odds, starting_hand_rank
 from pro_ai import before_flop_key, load_stats, look_up, place
-from smart_ai import needed_win_rate, strong_win_rate
+from ranges import likely_hands, win_rate_against
 
 GOOD, UNSURE, BAD = "좋음", "애매", "아쉬움"
 STREETS = {0: "프리플랍", 3: "플랍", 4: "턴", 5: "리버"}
@@ -24,9 +24,15 @@ STREETS = {0: "프리플랍", 3: "플랍", 4: "턴", 5: "리버"}
 # 이보다 드물면 아쉬운 행동으로 봅니다.
 OFTEN, RARELY = 0.35, 0.10
 
-# 플랍부터는 analyze.py로 7만 판을 돌렸을 때 가장 많이 번 "정석" 성향을 기준으로 삼습니다.
-LOOSENESS = 0.22
-BETS, BET_FOLDS = 0.30, 0.36  # 정석이 플랍 뒤에 벳하는 비율, 벳에 폴드하는 비율
+# 플랍부터는 상대의 행동을 보고 패를 좁혀 승률을 구하고(ranges.py), 아래 기준과 비교합니다.
+# 네 난이도의 AI끼리 2만 판을 치게 해서, 실제로 칩을 벌기 시작한 승률로 정했습니다.
+# 콜한 뒤에도 벳이 더 나올 수 있으면 승률이 팟 오즈보다 이만큼 높아야 이득입니다.
+CHEAP_CALL, MORE_BETS = 0.03, 0.10  # 프리플랍의 아주 싼 콜, 플랍과 턴의 콜
+BET_FROM, RAISE_FROM = 0.60, 0.70  # 먼저 벳할 만한 승률, 상대의 벳에 레이즈할 만한 승률
+
+# 습관의 기준. 7만 판을 돌렸을 때 가장 많이 번 "정석" 성향이 플랍 뒤에 벳하는 비율과
+# 벳에 폴드하는 비율입니다.
+BETS, BET_FOLDS = 0.30, 0.36
 # 상대 한 명이 플랍부터 벳에 폴드하는 비율. 난이도마다 (둘이서 칠 때, 여럿이서 칠 때)를
 # 수만 판 돌려 쟀습니다.
 FOLDS = {
@@ -38,7 +44,10 @@ FOLDS = {
 MIN_HANDS = 30  # 이보다 적게 쳤으면 습관을 평가하지 않습니다.
 SAMPLES = 2000
 
-NOTE = "프리플랍은 프로 기록, 그 뒤는 승률로 본 참고 기준이며, 유일한 정답은 아닙니다."
+NOTE = (
+    "프리플랍은 프로 기록과 비교하고, 플랍부터는 상대의 행동으로 패를 짐작해 승률을 구합니다. "
+    "참고 기준이며, 유일한 정답은 아닙니다."
+)
 PLACES = {"0": "버튼", "SB": "스몰블라인드", "BB": "빅블라인드"}
 
 
@@ -179,7 +188,7 @@ def _judge_before_flop(view, decision, _):
     if raise_ >= OFTEN:
         return numbers, UNSURE, "들어갈 패는 맞습니다. 콜보다 레이즈가 보통 더 낫습니다."
     if pot_odds(view) < 0.15:
-        win, need = _win_rate(view), needed_win_rate(view, LOOSENESS)
+        win, need = _win_rate(view, decision), _needed_win_rate(view)
         if win >= need:
             numbers += f", 승률 {_percent(win)}, 콜 기준 {_percent(need)}"
             return numbers, GOOD, "패는 약하지만 팟에 비해 아주 싸서 볼 만합니다."
@@ -190,9 +199,9 @@ def _judge_before_flop(view, decision, _):
 
 def _judge_after_flop(view, decision, folds):
     action, raise_to = decision["action"], decision["raise_to"]
-    win = _win_rate(view)
-    odds, need = pot_odds(view), needed_win_rate(view, LOOSENESS)
-    strong = strong_win_rate(view)
+    win = _win_rate(view, decision)
+    odds, need = pot_odds(view), _needed_win_rate(view)
+    strong = RAISE_FROM if view.to_call > 0 else BET_FROM
     numbers = f"내 승률 {_percent(win)}"
     if view.to_call > 0:
         numbers += f", 팟 오즈 {_percent(odds)}, 콜 기준 {_percent(need)}"
@@ -218,7 +227,7 @@ def _judge_after_flop(view, decision, folds):
             return numbers, GOOD, "콜 금액에 비해 승률이 충분합니다."
         if win >= odds:
             return numbers, UNSURE, (
-                "팟 오즈는 넘지만 여유가 없습니다. 벳한 상대의 패는 보통 평균보다 셉니다."
+                "팟 오즈는 넘지만 여유가 없습니다. 뒤에 벳이 더 나오면 손해 보기 쉽습니다."
             )
         return numbers, BAD, "승률이 팟 오즈보다 낮습니다. 폴드가 이득입니다."
 
@@ -239,9 +248,30 @@ def _judge_after_flop(view, decision, folds):
     return numbers, (BAD if view.opponents > 1 else UNSURE), comment
 
 
-def _win_rate(view):
+def _needed_win_rate(view):
+    """콜이 이득이 되는 승률."""
+    # 리버이거나 누군가 올인해서 더 걸 일이 없으면 팟 오즈만 넘으면 됩니다.
+    if len(view.board) == 5 or view.min_raise_to is None:
+        return pot_odds(view)
+    return pot_odds(view) + (MORE_BETS if view.board else CHEAP_CALL)
+
+
+def _win_rate(view, decision):
+    opponents = [
+        likely_hands(view.cards, view.board, actions, view.seats)
+        for actions in decision.get("others") or _guess_others(view)
+    ]
     # 같은 상황은 언제 복기해도 같은 숫자가 나오도록 순서를 고정합니다.
-    return win_rate(view.cards, view.board, view.opponents, SAMPLES, random.Random(0))
+    return win_rate_against(view.cards, view.board, opponents, SAMPLES, random.Random(0))
+
+
+def _guess_others(view):
+    """상대의 행동을 적지 않던 예전 기록에서, 알 수 있는 만큼만 되살립니다."""
+    shown = len(view.board)
+    others = [[(0, "call", 1)] if shown else [] for _ in range(view.opponents)]
+    if view.raises > 0:
+        others[0].append((shown, "raise", view.raises - 1))
+    return others
 
 
 def _percent(value):

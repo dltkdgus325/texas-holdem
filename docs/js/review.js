@@ -5,11 +5,11 @@
  */
 
 import { toCard } from "./cards.js";
-import { potOdds, startingHandRank, winRate } from "./equity.js";
+import { potOdds, startingHandRank } from "./equity.js";
 import { STREETS } from "./game.js";
 import { actionShares, beforeFlopKey, place, round } from "./pro_ai.js";
+import { likelyHands, winRateAgainst } from "./ranges.js";
 import { Rng } from "./rng.js";
-import { neededWinRate, strongWinRate } from "./smart_ai.js";
 
 export const GOOD = "좋음";
 export const UNSURE = "애매";
@@ -20,10 +20,17 @@ export const BAD = "아쉬움";
 const OFTEN = 0.35;
 const RARELY = 0.1;
 
-// 플랍부터는 AI끼리 7만 판을 돌렸을 때 가장 많이 번 "정석" 성향을 기준으로 삼습니다.
-const LOOSENESS = 0.22;
-const BETS = 0.3; // 정석이 플랍 뒤에 벳하는 비율
-const BET_FOLDS = 0.36; // 정석이 벳에 폴드하는 비율
+// 플랍부터는 상대의 행동을 보고 패를 좁혀 승률을 구하고(ranges.js), 아래 기준과 비교합니다.
+// 네 난이도의 AI끼리 2만 판을 치게 해서, 실제로 칩을 벌기 시작한 승률로 정했습니다.
+// 콜한 뒤에도 벳이 더 나올 수 있으면 승률이 팟 오즈보다 이만큼 높아야 이득입니다.
+const CHEAP_CALL = 0.03; // 프리플랍의 아주 싼 콜
+const MORE_BETS = 0.1; // 플랍과 턴의 콜
+const BET_FROM = 0.6; // 먼저 벳할 만한 승률
+const RAISE_FROM = 0.7; // 상대의 벳에 레이즈할 만한 승률
+
+// 습관의 기준. 7만 판을 돌렸을 때 가장 많이 번 "정석" 성향을 따릅니다.
+const BETS = 0.3; // 플랍 뒤에 벳하는 비율
+const BET_FOLDS = 0.36; // 벳에 폴드하는 비율
 // 상대 한 명이 플랍부터 벳에 폴드하는 비율. 난이도마다 [둘이서 칠 때, 여럿이서 칠 때]
 const FOLDS = {
   쉬움: [0.3, 0.5],
@@ -35,7 +42,8 @@ const MIN_HANDS = 30; // 이보다 적게 쳤으면 습관을 평가하지 않�
 const SAMPLES = 2000;
 
 export const NOTE =
-  "프리플랍은 프로 기록, 그 뒤는 승률로 본 참고 기준이며, 유일한 정답은 아닙니다.";
+  "프리플랍은 프로 기록과 비교하고, 플랍부터는 상대의 행동으로 패를 짐작해 승률을 구합니다. " +
+  "참고 기준이며, 유일한 정답은 아닙니다.";
 const PLACES = { 0: "버튼", SB: "스몰블라인드", BB: "빅블라인드" };
 
 export const commas = (number) => String(number).replace(/\B(?=(\d{3})+$)/g, ",");
@@ -55,16 +63,32 @@ export function handRecord(hand, me, number, level) {
     cards: names(player.cards),
     board: names(hand.board),
     profit: player.chips - hand.startChips[me],
-    decisions: hand.decisions
-      .filter((decision) => decision.seat === me)
-      .map(({ view, action, raiseTo }) => ({
-        ...view,
-        cards: names(view.cards),
-        board: names(view.board),
-        action,
-        raiseTo,
-      })),
+    decisions: othersBefore(hand, me).map(([{ view, action, raiseTo }, others]) => ({
+      ...view,
+      cards: names(view.cards),
+      board: names(view.board),
+      action,
+      raiseTo,
+      others,
+    })),
   };
+}
+
+/** 내 결정마다, 그때 남아 있던 상대들이 그 판에서 한 행동을 붙여 돌려줍니다.
+ *
+ * 행동은 [바닥 카드 수, 행동, 그 전에 나온 벳과 레이즈 횟수]입니다. 복기할 때 상대의
+ * 패를 짐작하는 데 씁니다.
+ */
+function othersBefore(hand, me) {
+  const done = new Map(hand.order.filter((seat) => seat !== me).map((seat) => [seat, []]));
+  const found = [];
+  for (const decision of hand.decisions) {
+    const { seat, view, action } = decision;
+    if (seat === me) found.push([decision, [...done.values()].map((actions) => [...actions])]);
+    else if (action === "fold") done.delete(seat);
+    else done.get(seat).push([view.board.length, action, view.raises]);
+  }
+  return found;
 }
 
 /** 저장된 결정에서 그때 보이던 정보를 되살립니다. */
@@ -192,8 +216,8 @@ function judgeBeforeFlop(view, decision, estimate) {
     return result(UNSURE, "들어갈 패는 맞습니다. 콜보다 레이즈가 보통 더 낫습니다.");
   }
   if (potOdds(view) < 0.15) {
-    const win = estimate(view);
-    const need = neededWinRate(view, LOOSENESS);
+    const win = estimate(view, decision);
+    const need = neededWinRate(view);
     if (win >= need) {
       numbers += `, 승률 ${percent(win)}, 콜 기준 ${percent(need)}`;
       return result(GOOD, "패는 약하지만 팟에 비해 아주 싸서 볼 만합니다.");
@@ -203,11 +227,12 @@ function judgeBeforeFlop(view, decision, estimate) {
   return result(BAD, "약한 패로 따라갔습니다. 이런 콜이 쌓이면 칩이 새어 나갑니다.");
 }
 
-function judgeAfterFlop(view, { action, raiseTo }, estimate, folds) {
-  const win = estimate(view);
+function judgeAfterFlop(view, decision, estimate, folds) {
+  const { action, raiseTo } = decision;
+  const win = estimate(view, decision);
   const odds = potOdds(view);
-  const need = neededWinRate(view, LOOSENESS);
-  const strong = strongWinRate(view);
+  const need = neededWinRate(view);
+  const strong = view.toCall > 0 ? RAISE_FROM : BET_FROM;
   let numbers = `내 승률 ${percent(win)}`;
   if (view.toCall > 0) numbers += `, 팟 오즈 ${percent(odds)}, 콜 기준 ${percent(need)}`;
   else numbers += `, 벳 기준 ${percent(strong)}`;
@@ -232,7 +257,7 @@ function judgeAfterFlop(view, { action, raiseTo }, estimate, folds) {
     if (win >= odds) {
       return result(
         UNSURE,
-        "팟 오즈는 넘지만 여유가 없습니다. 벳한 상대의 패는 보통 평균보다 셉니다.",
+        "팟 오즈는 넘지만 여유가 없습니다. 뒤에 벳이 더 나오면 손해 보기 쉽습니다.",
       );
     }
     return result(BAD, "승률이 팟 오즈보다 낮습니다. 폴드가 이득입니다.");
@@ -258,8 +283,27 @@ function judgeAfterFlop(view, { action, raiseTo }, estimate, folds) {
   );
 }
 
-const estimateWinRate = (view) =>
-  winRate(view.cards, view.board, view.opponents, SAMPLES, new Rng());
+/** 콜이 이득이 되는 승률. */
+function neededWinRate(view) {
+  // 리버이거나 누군가 올인해서 더 걸 일이 없으면 팟 오즈만 넘으면 됩니다.
+  if (view.board.length === 5 || view.minRaiseTo === null) return potOdds(view);
+  return potOdds(view) + (view.board.length ? MORE_BETS : CHEAP_CALL);
+}
+
+function estimateWinRate(view, decision) {
+  const opponents = (decision.others ?? guessOthers(view)).map((actions) =>
+    likelyHands(view.cards, view.board, actions, view.seats),
+  );
+  return winRateAgainst(view.cards, view.board, opponents, SAMPLES, new Rng());
+}
+
+/** 상대의 행동을 적지 않던 예전 기록에서, 알 수 있는 만큼만 되살립니다. */
+function guessOthers(view) {
+  const shown = view.board.length;
+  const others = Array.from({ length: view.opponents }, () => (shown ? [[0, "call", 1]] : []));
+  if (view.raises > 0) others[0].push([shown, "raise", view.raises - 1]);
+  return others;
+}
 
 // ---- 습관 ----
 

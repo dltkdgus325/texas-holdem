@@ -26,6 +26,7 @@ def new_file(folder=FOLDER):
 def hand_record(hand, me, number, seed, level="보통"):
     """끝난 판에서 복기에 필요한 것만 뽑습니다. me는 내 자리 번호, level은 난이도입니다."""
     player = hand.players[me]
+    others = _others_before(hand, me)
     return {
         "time": f"{datetime.now():%Y-%m-%d %H:%M:%S}",
         "seed": seed,
@@ -45,11 +46,30 @@ def hand_record(hand, me, number, seed, level="보통"):
                 "board": [str(card) for card in decision.view.board],
                 "action": decision.action,
                 "raise_to": decision.raise_to,
+                "others": seen,
             }
-            for decision in hand.decisions
-            if decision.seat == me
+            for decision, seen in others
         ],
     }
+
+
+def _others_before(hand, me):
+    """내 결정마다, 그때 남아 있던 상대들이 그 판에서 한 행동을 붙여 돌려줍니다.
+
+    행동은 [바닥 카드 수, 행동, 그 전에 나온 벳과 레이즈 횟수]입니다. 복기할 때 상대의
+    패를 짐작하는 데 씁니다.
+    """
+    done = {seat: [] for seat in hand.order if seat != me}
+    found = []
+    for decision in hand.decisions:
+        if decision.seat == me:
+            found.append((decision, [list(actions) for actions in done.values()]))
+        elif decision.action == "fold":
+            del done[decision.seat]
+        else:
+            view = decision.view
+            done[decision.seat].append([len(view.board), decision.action, view.raises])
+    return found
 
 
 def save(file, record):
