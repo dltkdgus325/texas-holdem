@@ -1,0 +1,704 @@
+:root {
+  --background: #181c22;
+  --surface: #242a33;
+  --edge: #424c5a;
+  --felt: #1e6248;
+  --white: #f4f5f7;
+  --gray: #a3acb8;
+  --gold: #ecbe5c;
+  --gold-button: #a87318;
+  --blue: #356fc7;
+  --red: #c63e3e;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--background);
+  color: var(--white);
+  font: 16px/1.5 "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  -webkit-tap-highlight-color: transparent;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+.quiet {
+  color: var(--gray);
+  font-size: 14px;
+}
+
+/* ---- 버튼 ---- */
+
+button {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--edge);
+  color: var(--white);
+  font: inherit;
+  font-size: 15px;
+  font-weight: bold;
+  line-height: 1.2;
+  touch-action: manipulation; /* 빨리 두 번 눌러도 화면이 커지지 않게 */
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: pointer;
+}
+
+button:active {
+  filter: brightness(1.2);
+}
+
+@media (hover: hover) {
+  button:hover {
+    filter: brightness(1.15);
+  }
+}
+
+button:disabled {
+  background: var(--surface);
+  color: #6c7685;
+  filter: none;
+  cursor: default;
+}
+
+:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 2px;
+}
+
+.blue {
+  background: var(--blue);
+}
+
+.red {
+  background: var(--red);
+}
+
+.gold {
+  background: var(--gold-button);
+}
+
+.plain {
+  background: none;
+  color: var(--gray);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+kbd {
+  margin-left: 6px;
+  font: inherit;
+  font-weight: normal;
+  opacity: 0.75;
+}
+
+@media (hover: none) {
+  kbd {
+    display: none; /* 자판이 없는 휴대폰 */
+  }
+}
+
+/* ---- 첫 화면과 결과 화면 ---- */
+
+#start,
+#end {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  max-width: 720px;
+  min-height: 100vh;
+  min-height: 100dvh;
+  margin: auto;
+  padding: 24px 18px max(24px, env(safe-area-inset-bottom));
+  text-align: center;
+}
+
+#start h1,
+#end h1 {
+  font-size: clamp(30px, 8vw, 46px);
+  line-height: 1.2;
+}
+
+#start h2,
+#end h2 {
+  margin-top: 14px;
+  font-size: 18px;
+}
+
+.logo {
+  border-radius: 20px;
+}
+
+#levels {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  width: min(100%, 460px);
+}
+
+#levels [aria-pressed="true"] {
+  background: var(--felt);
+  box-shadow: 0 0 0 2px var(--gold);
+}
+
+#level-note {
+  min-height: 3em;
+}
+
+#counts {
+  display: grid;
+  grid-template-columns: repeat(9, 1fr);
+  gap: 8px;
+  width: 100%;
+}
+
+#counts button {
+  min-height: 56px;
+  padding: 0;
+  background: var(--blue);
+  font-size: 17px;
+}
+
+#problem {
+  color: #ff9a9a;
+}
+
+#problem:empty {
+  display: none;
+}
+
+#result {
+  color: var(--gold);
+}
+
+#opponents {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 6px 16px;
+  margin: 4px 0 16px;
+  text-align: left;
+}
+
+#opponents dt {
+  font-weight: bold;
+  white-space: nowrap;
+}
+
+#opponents dd {
+  margin: 0;
+  color: var(--gray);
+}
+
+.row {
+  display: flex;
+  gap: 12px;
+}
+
+.row button {
+  min-width: 136px;
+  min-height: 52px;
+}
+
+/* ---- 게임 화면. 스크롤 없이 한 화면에 맞춥니다. ---- */
+
+#play {
+  display: grid;
+  grid-template: "bar" auto "table" minmax(0, 1fr) "controls" auto / minmax(0, 1fr);
+  height: 100vh;
+  height: 100dvh;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+  overflow: hidden;
+}
+
+#play > header {
+  grid-area: bar;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+}
+
+#title {
+  flex: 1;
+  overflow: hidden;
+  color: var(--gray);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#play > header button {
+  min-height: 36px;
+  padding: 0 10px;
+  background: var(--surface);
+  font-size: 13px;
+}
+
+#play > header .red {
+  background: var(--red);
+}
+
+#table {
+  grid-area: table;
+  min-width: 0;
+  overflow: hidden;
+}
+
+canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none; /* 칩을 끌 때 화면이 따라 움직이지 않게 */
+}
+
+#controls {
+  grid-area: controls;
+  display: grid;
+  grid-template: "amount amount amount" 88px "fold call raise" 54px / 1fr 1.35fr 1.5fr;
+  gap: 8px;
+  padding: 6px 10px 10px;
+}
+
+#amount {
+  grid-area: amount;
+  display: grid;
+  gap: 8px;
+}
+
+.slide {
+  display: grid;
+  grid-template-columns: 44px 1fr 44px;
+  align-items: center;
+  gap: 10px;
+}
+
+.presets {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+#amount button {
+  min-height: 40px;
+  padding: 0;
+}
+
+.slide button {
+  font-size: 20px;
+}
+
+#fold {
+  grid-area: fold;
+}
+
+#call {
+  grid-area: call;
+}
+
+#raise {
+  grid-area: raise;
+}
+
+#fold,
+#call,
+#raise {
+  padding: 0 4px;
+  font-size: 16px;
+}
+
+/* 넘기기 버튼은 베팅 버튼과 다른 곳에 둡니다. 연달아 누르다 실수로 베팅하지 않게 합니다. */
+#next {
+  grid-area: amount;
+  align-self: center;
+  min-height: 56px;
+  font-size: 17px;
+}
+
+#status {
+  grid-area: fold / fold / raise / raise;
+  align-self: center;
+  color: var(--gray);
+}
+
+#status.over {
+  color: var(--white);
+  font-size: 20px;
+  font-weight: bold;
+}
+
+#status.won {
+  color: var(--gold);
+}
+
+#review {
+  grid-area: raise;
+}
+
+/* 내 차례가 막 되었을 때 앞서 누르던 손가락이 금액을 바꾸지 않게 잠깐 막습니다. */
+#controls.fresh > * {
+  pointer-events: none;
+}
+
+input[type="range"] {
+  width: 100%;
+  height: 40px;
+  margin: 0;
+  background: none;
+  appearance: none;
+  -webkit-appearance: none;
+  touch-action: none;
+  cursor: pointer;
+}
+
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 3px;
+  background: linear-gradient(var(--gold), var(--gold)) no-repeat var(--edge);
+  background-size: var(--filled, 0%) 100%;
+}
+
+input[type="range"]::-moz-range-track {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--edge);
+}
+
+input[type="range"]::-moz-range-progress {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--gold);
+}
+
+input[type="range"]::-webkit-slider-thumb {
+  width: 26px;
+  height: 26px;
+  margin-top: -10px;
+  border-radius: 50%;
+  background: var(--white);
+  -webkit-appearance: none;
+}
+
+input[type="range"]::-moz-range-thumb {
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--white);
+}
+
+/* ---- 기록 ---- */
+
+#log {
+  display: none; /* 휴대폰에서는 기록 버튼으로 엽니다. */
+}
+
+.lines p {
+  color: var(--gray);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.lines .mine {
+  color: var(--white);
+}
+
+.lines .head {
+  color: var(--gold);
+}
+
+.suit {
+  color: var(--white);
+  font-family: "Segoe UI Symbol", "Apple Symbols", "Noto Sans Symbols 2", sans-serif;
+  font-variant-emoji: text;
+}
+
+.suit.warm {
+  color: #f06a6a;
+}
+
+/* ---- 복기, 족보, 기록을 보여 주는 창 ---- */
+
+#sheet {
+  width: min(100vw, 860px);
+  max-width: none;
+  height: 100vh;
+  height: 100dvh;
+  max-height: none;
+  margin: 0 auto;
+  padding: 0;
+  border: 0;
+  background: var(--background);
+  color: var(--white);
+}
+
+#sheet[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+#sheet::backdrop {
+  background: rgb(0 0 0 / 60%);
+}
+
+#sheet > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: max(10px, env(safe-area-inset-top)) 16px 10px;
+  border-bottom: 1px solid var(--surface);
+}
+
+#sheet h2 {
+  font-size: 20px;
+}
+
+#sheet-body {
+  flex: 1;
+  padding: 14px 16px max(24px, env(safe-area-inset-bottom));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+#sheet h3 {
+  margin: 22px 0 6px;
+  color: var(--gold);
+  font-size: 17px;
+}
+
+#sheet h3:first-child {
+  margin-top: 0;
+}
+
+#sheet ol,
+#sheet ul {
+  margin: 0;
+  padding-left: 22px;
+}
+
+.words {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 14px;
+  margin: 0;
+}
+
+.words dt {
+  font-weight: bold;
+  white-space: nowrap;
+}
+
+.words dd {
+  margin: 0;
+}
+
+.hands {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.hands td {
+  padding: 7px 0;
+  border-bottom: 1px solid var(--surface);
+  vertical-align: middle;
+}
+
+.hands small {
+  display: block;
+  color: var(--gray);
+  font-size: 13px;
+}
+
+.hands td:last-child {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.card {
+  display: inline-block;
+  min-width: 34px;
+  margin: 1px;
+  padding: 1px 4px;
+  border-radius: 5px;
+  background: var(--white);
+  color: #1e2228;
+  font-size: 15px;
+  font-weight: bold;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.card .suit {
+  color: #1e2228;
+}
+
+.card.warm,
+.card.warm .suit {
+  color: var(--red);
+}
+
+.card.extra {
+  opacity: 0.45; /* 족보에 쓰이지 않는 카드 */
+}
+
+.about p {
+  margin-bottom: 6px;
+}
+
+.item {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.item .top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  font-weight: bold;
+}
+
+.badge {
+  padding: 1px 12px;
+  border-radius: 14px;
+  background: var(--red);
+  font-size: 14px;
+}
+
+.badge.good {
+  background: #2c7d57;
+}
+
+.badge.unsure {
+  background: var(--gold-button);
+}
+
+.item .cards {
+  margin: 8px 0;
+}
+
+.item .cards span + span {
+  margin-left: 0;
+}
+
+/* ---- 좁은 휴대폰 ---- */
+
+@media (max-width: 600px) {
+  #counts {
+    grid-template-columns: repeat(5, 1fr);
+  }
+}
+
+/* ---- 컴퓨터와 옆으로 눕힌 휴대폰: 기록과 버튼을 옆에 둡니다 ---- */
+
+@media (min-width: 900px) and (min-height: 480px) {
+  #play {
+    grid-template:
+      "table bar" auto
+      "table log" minmax(0, 1fr)
+      "controls log" auto / minmax(0, 1fr) 310px;
+  }
+
+  #play > header,
+  #log {
+    background: var(--surface);
+  }
+
+  #play > header {
+    flex-wrap: wrap;
+    padding: 10px 12px;
+  }
+
+  #title {
+    flex-basis: 100%;
+    color: var(--white);
+    font-size: 16px;
+    font-weight: bold;
+  }
+
+  #play > header button {
+    flex: 1;
+    background: var(--edge);
+  }
+
+  #open-log {
+    display: none;
+  }
+
+  #log {
+    grid-area: log;
+    display: block;
+    padding: 0 16px 16px;
+    overflow-y: auto;
+  }
+
+  #controls {
+    grid-template: "fold call amount raise" 80px / 130px 200px minmax(0, 1fr) 210px;
+    gap: 12px;
+    padding: 12px 20px 20px;
+  }
+
+  #amount {
+    gap: 4px;
+  }
+
+  #amount button {
+    min-height: 36px;
+  }
+
+  input[type="range"] {
+    height: 36px;
+  }
+
+  #status {
+    grid-area: fold / fold / call / call;
+  }
+}
+
+@media (max-height: 479px) and (orientation: landscape) {
+  #play {
+    grid-template:
+      "table bar" auto
+      "table controls" minmax(0, 1fr) / minmax(0, 1fr) minmax(270px, 36%);
+  }
+
+  #title {
+    display: none;
+  }
+
+  #play > header button {
+    flex: 1;
+    padding: 0 4px;
+  }
+
+  #controls {
+    align-content: end;
+  }
+}
