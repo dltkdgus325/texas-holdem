@@ -155,9 +155,14 @@ kbd {
 
 #levels {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 8px;
-  width: min(100%, 460px);
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+  width: min(100%, 520px);
+}
+
+#levels button {
+  padding-inline: 2px;
+  white-space: nowrap; /* 좁은 휴대폰에서도 한 줄로 */
 }
 
 #levels [aria-pressed="true"] {

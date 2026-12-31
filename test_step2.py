@@ -3,7 +3,7 @@
 import unittest
 
 from cards import Deck
-from game import Hand, Player
+from game import Hand, Player, fit_raise
 from pots import split_pots
 from simulate import simulate
 from test_step1 import cards
@@ -90,6 +90,25 @@ class RaiseTest(unittest.TestCase):
         self.assertEqual(hand.view().min_raise_to, 900)
         with self.assertRaises(ValueError):
             hand.act("raise", 899)
+
+    def test_bets_follow_the_unit(self):
+        """100 단위 테이블에서는 올인만 아무 금액이나 됩니다."""
+        players = [Player(str(seat), amount) for seat, amount in enumerate([5000, 350, 5000])]
+        hand = Hand(players, 0, 50, 100, Deck(1), unit=100)
+        with self.assertRaises(ValueError):
+            hand.act("raise", 250)
+        self.assertEqual([fit_raise(hand.view(), n) for n in (0, 249, 250, 9e9)], [200, 200, 300, 5000])
+        hand.act("call")
+        hand.act("raise", 350)  # 올인
+        self.assertEqual(hand.view().min_raise_to, 600)
+        self.assertEqual((hand.view().at_risk, hand.view().lead), (4900, None))
+        hand.act("call")
+        hand.act("raise", 700)
+        self.assertEqual(hand.view().min_raise_to, 1100)  # 700에 폭 350을 더한 1050을 올린 값
+        hand.act("call")
+        view = hand.view()
+        self.assertEqual(view.lead, 0)  # 플랍 전에 마지막으로 레이즈한 버튼
+        self.assertEqual((view.opener, view.opened), (2, 2))  # 맨 처음은 스몰블라인드
 
     def test_min_bet_after_flop_is_big_blind(self):
         hand = new_hand([1000] * 2)

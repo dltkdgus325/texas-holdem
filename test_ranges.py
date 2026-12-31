@@ -41,6 +41,15 @@ class RangesTest(unittest.TestCase):
         self.assertGreater(rates[0], 0.42)
         self.assertLess(rates[2], 0.27)
 
+    def test_gto_bluffs_more(self):
+        """GTO 상대의 벳에는 약한 패도 섞여 있어, 어중간한 내 패의 승률이 더 높습니다."""
+        seen = view("9c 9d", "Kd 7s 3h")
+        rates = []
+        for gto in (False, True):
+            hands = [likely_hands(seen.cards, seen.board, [RAISED, BET], 6, gto)]
+            rates.append(win_rate_against(seen.cards, seen.board, hands, 4000, random.Random(1)))
+        self.assertGreater(rates[1], rates[0] + 0.02)
+
     def test_check_hides_little(self):
         hand = ("Ac 2d", "Jd Qd 3s")
         self.assertAlmostEqual(my_win(*hand, [CHECKED]), my_win(*hand, []), delta=0.08)

@@ -61,10 +61,17 @@ export function splitPots(totals, live) {
 
 const sum = (numbers) => numbers.reduce((total, number) => total + number, 0);
 
+/** 금액을 베팅 단위에 맞추고, 낼 수 있는 범위 안으로 넣습니다. */
+export function fitRaise({ unit, minRaiseTo, maxRaiseTo }, amount) {
+  const fitted = Math.floor(amount / unit + 0.5) * unit;
+  return Math.min(Math.max(fitted, minRaiseTo), maxRaiseTo);
+}
+
 /** 한 판. */
 export class Hand {
-  constructor(players, button, smallBlind, bigBlind, deck) {
+  constructor(players, button, smallBlind, bigBlind, deck, unit = 1) {
     this.players = players;
+    this.unit = unit; // 벳과 레이즈 금액의 단위. 올인은 예외입니다.
     this.button = button;
     this.bigBlind = bigBlind;
     this.deck = deck;
@@ -80,6 +87,9 @@ export class Hand {
     // 카드를 받은 자리들. 스몰블라인드부터 세어 버튼이 마지막입니다.
     this.order = this.seatsAfter(button).filter((seat) => !players[seat].folded);
     this.raiser = null; // 마지막으로 레이즈한 자리
+    this.lead = null; // 지난 라운드까지 마지막으로 레이즈한 자리
+    this.opener = null; // 프리플랍에서 맨 처음 레이즈한 자리
+    this.opened = 0; // 프리플랍에서 나온 레이즈 횟수
 
     // 둘만 남으면 버튼이 스몰블라인드를 냅니다.
     const small = this.order.length === 2 ? button : this.nextLive(button);
@@ -106,6 +116,7 @@ export class Hand {
     const toCall = this.toCall(me);
     const mayRaise = this.mayRaise(me);
     const maxRaiseTo = mayRaise ? me.bet + me.chips : null; // 이 금액이 올인입니다.
+    const lowest = Math.ceil((this.currentBet + this.minRaise) / this.unit) * this.unit;
     return {
       cards: me.cards,
       board: [...this.board],
@@ -113,7 +124,7 @@ export class Hand {
       pot: this.pot,
       opponents: this.live().length - 1, // 폴드하지 않은 상대 수
       toCall, // 콜에 필요한 칩. 0이면 체크할 수 있습니다.
-      minRaiseTo: mayRaise ? Math.min(this.currentBet + this.minRaise, maxRaiseTo) : null,
+      minRaiseTo: mayRaise ? Math.min(lowest, maxRaiseTo) : null,
       maxRaiseTo,
       bet: me.bet, // 내가 이번 라운드에 이미 낸 칩
       bigBlind: this.bigBlind,
@@ -124,6 +135,11 @@ export class Hand {
       raiser: this.raiser === null ? null : this.position(this.raiser),
       // 남은 사람 중 내가 마지막에 행동하는지
       last: this.turn === this.order.filter((seat) => !this.players[seat].folded).at(-1),
+      unit: this.unit,
+      lead: this.lead === null ? null : this.position(this.lead),
+      atRisk: this.atRisk(me),
+      opener: this.opener === null ? null : this.position(this.opener),
+      opened: this.opened,
     };
   }
 
@@ -154,6 +170,9 @@ export class Hand {
       if (!(raiseTo >= view.minRaiseTo && raiseTo <= view.maxRaiseTo)) {
         throw new Error(`${view.minRaiseTo}~${view.maxRaiseTo} 사이로 정해야 합니다.`);
       }
+      if (raiseTo % this.unit && raiseTo !== view.maxRaiseTo) {
+        throw new Error(`올인이 아니면 ${this.unit} 단위로 걸어야 합니다.`);
+      }
       text = `${this.currentBet === 0 ? "벳" : "레이즈"} ${raiseTo}`;
       me.pay(raiseTo - me.bet);
       // 다음 레이즈는 직전 레이즈 폭 이상이어야 합니다.
@@ -162,6 +181,10 @@ export class Hand {
       this.currentBet = raiseTo;
       this.raises += 1;
       this.raiser = this.turn;
+      if (!this.board.length) {
+        this.opened += 1;
+        this.opener ??= this.turn;
+      }
     } else {
       throw new Error(`모르는 행동입니다: ${action}`);
     }
@@ -206,6 +229,13 @@ export class Hand {
       target = Math.min(target, Math.max(...others.map((player) => player.bet)));
     }
     return Math.min(Math.max(target - me.bet, 0), me.chips);
+  }
+
+  /** 상대가 맞출 수 없는 칩은 걸어도 돌아오므로, 실제로 잃을 수 있는 칩만 셉니다. */
+  atRisk(me) {
+    const others = this.players.filter((player) => player !== me && !player.folded);
+    const most = Math.max(...others.map((player) => player.bet + player.chips));
+    return Math.min(Math.max(most - me.bet, 0), me.chips);
   }
 
   mayRaise(me) {
@@ -294,6 +324,7 @@ export class Hand {
     }
     this.currentBet = 0;
     this.minRaise = this.bigBlind;
+    this.lead = this.raiser;
     this.raises = 0;
     const cards = this.board.map((card) => card.name).join(" ");
     this.record(`--- ${STREETS[this.board.length]}: ${cards} (팟 ${this.pot})`);
@@ -338,8 +369,10 @@ export class Hand {
 
 /** 여러 판을 이어서 진행하는 테이블. 칩을 다 잃은 사람은 쉬게 됩니다. */
 export class Table {
-  constructor(players, smallBlind, bigBlind) {
+  /** unit은 벳과 레이즈 금액의 단위입니다. 100이면 300은 되고 250은 안 됩니다. */
+  constructor(players, smallBlind, bigBlind, unit = 1) {
     this.players = players;
+    this.unit = unit;
     this.smallBlind = smallBlind;
     this.bigBlind = bigBlind;
     this.button = null;
@@ -352,7 +385,8 @@ export class Table {
     do seat = (seat + 1) % count;
     while (this.players[seat].chips === 0);
     this.button = seat;
-    return new Hand(this.players, this.button, this.smallBlind, this.bigBlind, deck);
+    const { players, button, smallBlind, bigBlind, unit } = this;
+    return new Hand(players, button, smallBlind, bigBlind, deck, unit);
   }
 
   get isOver() {

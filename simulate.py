@@ -111,7 +111,8 @@ def simulate(hands, seed=0):
         if table is None or table.is_over or (refill and hands_left == 0):
             count = rng.randint(2, 10)
             players = [Player(f"AI{i + 1}", START_CHIPS) for i in range(count)]
-            table = Table(players, SMALL_BLIND, BIG_BLIND)
+            unit = rng.choice((1, BIG_BLIND))  # 아무 금액이나 걸거나, 단위에 맞춰 걸거나
+            table = Table(players, SMALL_BLIND, BIG_BLIND, unit)
             stats["새로 시작한 게임"] += 1
             refill = not refill
             hands_left = REFILL_HANDS

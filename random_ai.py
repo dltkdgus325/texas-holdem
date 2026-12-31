@@ -1,5 +1,7 @@
 """아무렇게나 행동하는 AI. 이기려는 것이 아니라 규칙의 오류를 찾는 용도입니다."""
 
+from game import fit_raise
+
 
 class RandomAI:
     def __init__(self, rng):
@@ -17,4 +19,4 @@ class RandomAI:
 
         low, high = view.min_raise_to, view.max_raise_to
         # 최소 레이즈, 올인, 그 사이 아무 금액을 고르게 섞습니다.
-        return "raise", self.rng.choice([low, high, self.rng.randint(low, high)])
+        return "raise", self.rng.choice([low, high, fit_raise(view, self.rng.randint(low, high))])

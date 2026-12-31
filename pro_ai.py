@@ -10,7 +10,8 @@ from math import sqrt
 from pathlib import Path
 
 from equity import pot_odds, starting_hand_rank, win_rate
-from smart_ai import Personality, SmartAI
+from game import fit_raise
+from smart_ai import Personality
 
 STATS_FILE = Path(__file__).parent / "pro_stats.json"
 PRO = Personality("프로 (실제 프로 선수들의 기록을 따라 침)", None, None, None)
@@ -86,14 +87,14 @@ def has_draw(cards, board):
     def helpful(have):
         """더해지면 스트레이트가 되는 숫자들."""
         ranks = {card.rank for card in have}
-        return {new for new in range(2, 15) if _has_straight(ranks | {new})}
+        return {new for new in range(2, 15) if has_straight(ranks | {new})}
 
     mine = {card.rank for card in everything}
     # 필요한 숫자가 하나뿐이면 맞을 확률이 낮아 드로로 치지 않습니다.
-    return not _has_straight(mine) and len(helpful(everything) - helpful(board)) >= 2
+    return not has_straight(mine) and len(helpful(everything) - helpful(board)) >= 2
 
 
-def _has_straight(ranks):
+def has_straight(ranks):
     ranks = ranks | {1} if 14 in ranks else ranks  # A는 1로도 씁니다.
     return any(all(low + step in ranks for step in range(5)) for low in range(1, 11))
 
@@ -138,12 +139,6 @@ def look_up(table, key):
     raise KeyError(text(key))
 
 
-def make_ai(personality, rng, samples):
-    if personality == PRO:
-        return ProAI(rng, samples)
-    return SmartAI(personality, rng, samples)
-
-
 class ProAI:
     personality = PRO
 
@@ -175,5 +170,4 @@ class ProAI:
     def _raise_to(self, view):
         """프로들이 쓴 벳 크기 중 하나를 고릅니다. 크기는 콜한 뒤의 팟에 대한 비율입니다."""
         size = self.rng.choice(look_up(self.stats["크기"], size_key(view)))
-        raise_to = round(view.bet + view.to_call + size * (view.pot + view.to_call))
-        return min(max(raise_to, view.min_raise_to), view.max_raise_to)
+        return fit_raise(view, view.bet + view.to_call + size * (view.pot + view.to_call))

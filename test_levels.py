@@ -30,7 +30,7 @@ class OpponentTest(unittest.TestCase):
 
     def test_old_game_numbers_seat_the_same_opponents(self):
         expected = random.Random("7-성향").sample(PERSONALITIES, 7)
-        self.assertEqual([ai.personality for ai in make_ais(8, 7).values()], expected)
+        self.assertEqual([ai.personality for ai in make_ais(8, 7, "보통").values()], expected)
 
     def test_fewer_players_means_more_hands(self):
         ranges = []
@@ -51,7 +51,7 @@ class CommandTest(unittest.TestCase):
         for words in (("8", "어려움", "5"), ("어려움", "8", "5")):
             call = self.run_with(*words)
             self.assertEqual((call.args, call.kwargs["level"]), ((8, 5), "어려움"))
-        self.assertEqual(self.run_with().kwargs["level"], "보통")
+        self.assertEqual(self.run_with().kwargs["level"], "GTO")
 
     def test_wrong_words(self):
         for words in (("1",), ("11",), ("아주어려움",)):
@@ -80,7 +80,7 @@ class StartScreenTest(GuiTest):
         app = self.new_app()
         app.new_game()
         rects = [button.rect for button in app.buttons()]
-        self.assertEqual(len(rects), 13)
+        self.assertEqual(len(rects), 14)
         for index, rect in enumerate(rects):
             self.assertEqual(rect.collidelist(rects[index + 1 :]), -1)
             self.assertTrue(app.surface.get_rect().contains(rect))

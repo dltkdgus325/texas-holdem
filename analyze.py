@@ -5,6 +5,7 @@ python analyze.py 참여율           참여율만 서로 다른 AI 7명의 대�
 python analyze.py 공격성           공격성만 다른 대결
 python analyze.py 블러프           블러프만 다른 대결
 python analyze.py 프로             실제 프로 기록을 따라 치는 AI와 성향 7가지의 대결
+python analyze.py GTO              GTO와 프로 AI와 성향 7가지의 대결
 python analyze.py 참여율 70000     판 수를 직접 정하기 (많을수록 정확하고 오래 걸림)
 """
 
@@ -18,8 +19,9 @@ from typing import NamedTuple
 
 from cards import Deck
 from game import Hand, Player
-from play import pad
-from pro_ai import PRO, make_ai
+from gto_ai import GTO, make_ai
+from play import BET_UNIT, pad
+from pro_ai import PRO
 from smart_ai import PERSONALITIES, Personality
 
 START_CHIPS = 10_000
@@ -42,7 +44,12 @@ EXPERIMENTS = {
         for value in (0.0, 0.05, 0.10, 0.20, 0.35, 0.50, 0.80)
     ],
 }
-LINEUPS = {"성향": PERSONALITIES, **EXPERIMENTS, "프로": [PRO, *PERSONALITIES]}
+LINEUPS = {
+    "성향": PERSONALITIES,
+    **EXPERIMENTS,
+    "프로": [PRO, *PERSONALITIES],
+    "GTO": [GTO, PRO, *PERSONALITIES],
+}
 
 
 # ---- 대결 ----
@@ -51,7 +58,7 @@ LINEUPS = {"성향": PERSONALITIES, **EXPERIMENTS, "프로": [PRO, *PERSONALITIE
 def play_hand(ais, deck_seed):
     """한 판을 치고 자리마다 (번 칩, 한 일)을 돌려줍니다. 버튼은 0번 자리입니다."""
     players = [Player(str(seat), START_CHIPS) for seat in range(len(ais))]
-    hand = Hand(players, 0, SMALL_BLIND, BIG_BLIND, Deck(deck_seed))
+    hand = Hand(players, 0, SMALL_BLIND, BIG_BLIND, Deck(deck_seed), BET_UNIT)
     did = [Counter() for _ in ais]
 
     while hand.turn is not None:

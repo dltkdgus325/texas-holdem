@@ -28,6 +28,7 @@ def main():
                 f"--icon={HERE / 'icon' / 'icon.ico'}",
                 f"--add-data={HERE / 'icon' / 'window.png'};icon",
                 f"--add-data={HERE / 'pro_stats.json'};.",
+                f"--add-data={HERE / 'gto.txt'};.",
                 f"--distpath={HERE}",
                 f"--workpath={work}",
                 f"--specpath={work}",

@@ -26,6 +26,7 @@ import review
 from cards import Deck
 from equity import ALL_CARDS, starting_hand_rank, win_rate
 from game import Hand, Player
+from gto_ai import GtoAI
 from hands import best_hand, hand_name
 from pro_ai import PRO, ProAI
 from random_ai import RandomAI
@@ -120,7 +121,9 @@ def play_hands(rng):
         if number % 4 == 0:
             tie_everyone(deck, 2 * sum(amount > 0 for amount in chips))
         order = names(deck.cards)
-        hand = Hand([Player(f"컴퓨터{s}", c) for s, c in enumerate(chips)], button, 50, 100, deck)
+        unit = rng.choice((1, play.BET_UNIT))
+        people = [Player(f"컴퓨터{s}", c) for s, c in enumerate(chips)]
+        hand = Hand(people, button, 50, 100, deck, unit)
         ais = [
             SmartAI(rng.choice(PERSONALITIES), rng, 20) if rng.random() < 0.6 else RandomAI(rng)
             for _ in range(count)
@@ -134,6 +137,7 @@ def play_hands(rng):
             {
                 "chips": chips,
                 "button": button,
+                "unit": unit,
                 "deck": order,
                 "actions": [[d.action, d.raise_to] for d in hand.decisions],
                 "others": [decision["others"] for decision in record["decisions"]],
@@ -162,19 +166,28 @@ def ai_cases(views, rng):
     return cases
 
 
+def gto_cases(views, rng):
+    cases = []
+    for view in rng.sample(views, 1500):
+        number = round(rng.random(), 6)
+        cases.append([view_dict(view), number, list(GtoAI(GivenNumbers([number])).decide(view))])
+    return cases
+
+
 def range_cases(records, rng):
     """상대의 행동으로 좁힌 패의 무게와 승률."""
     decisions = [decision for record in records for decision in record["decisions"]]
     cases = []
-    for decision in rng.sample(decisions, 30):
-        view = history.to_view(decision)
+    for number, decision in enumerate(rng.sample(decisions, 30)):
+        view, gto = history.to_view(decision), number % 2 == 0
         seen = [
-            likely_hands(view.cards, view.board, actions, view.seats)
+            likely_hands(view.cards, view.board, actions, view.seats, gto)
             for actions in decision["others"]
         ]
         cases.append(
             {
                 **{name: decision[name] for name in ("cards", "board", "others", "seats")},
+                "gto": gto,
                 "weights": [weights for _, weights in seen],
                 "win": win_rate_against(view.cards, view.board, seen, 8000, rng),
             }
@@ -223,6 +236,7 @@ def make_cases():
         "ranks": [[names(pair), starting_hand_rank(pair)] for pair in pairs],
         "hands": hands,
         "decisions": decisions,
+        "gto": gto_cases(views, rng),
         "reviews": reviews,
         "ranges": range_cases(records, rng),
         "odds": odds,
@@ -241,6 +255,8 @@ def make_cases():
             play.START_CHIPS,
             play.SMALL_BLIND,
             play.BIG_BLIND,
+            play.BET_UNIT,
+            play.FIRST_LEVEL,
             play.MIN_PLAYERS,
             play.MAX_PLAYERS,
         ],
@@ -329,7 +345,7 @@ class WebTest(unittest.TestCase):
         if browser is None:
             self.skipTest("Edge나 Chrome이 없습니다.")
         results = solve_in_browser(browser, make_cases())
-        self.assertGreaterEqual(len(results), 13, results)
+        self.assertGreaterEqual(len(results), 14, results)
         for name, wrong in results.items():
             with self.subTest(name):
                 self.assertEqual(wrong, [], name)
@@ -338,6 +354,9 @@ class WebTest(unittest.TestCase):
         web = json.loads((HERE / "docs" / "pro_stats.json").read_text(encoding="utf-8"))
         mine = json.loads((HERE / "pro_stats.json").read_text(encoding="utf-8"))
         self.assertEqual(web, mine)
+
+    def test_same_gto_table(self):
+        self.assertEqual((HERE / "docs" / "gto.txt").read_text(), (HERE / "gto.txt").read_text())
 
 
 if __name__ == "__main__":

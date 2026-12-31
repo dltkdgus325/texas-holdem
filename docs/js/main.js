@@ -1,7 +1,11 @@
 /** 버튼과 화면을 게임에 연결합니다. 여기서 모든 것이 시작됩니다. */
 
+import { fitRaise } from "./game.js";
+import { loadTable } from "./gto_ai.js";
 import {
+  BET_UNIT,
   BIG_BLIND,
+  FIRST_LEVEL,
   LEVELS,
   MAX_PLAYERS,
   ME,
@@ -13,12 +17,10 @@ import { gameReview, handReview, helpPage, logLine, tag } from "./pages.js";
 import { loadStats } from "./pro_ai.js";
 import { commas, signed } from "./review.js";
 import { Session } from "./session.js";
-import { clamp } from "./smart_ai.js";
 import { ChipSounds } from "./sounds.js";
 import { TableView } from "./table_view.js";
 
 const DELAY = 800; // 한 장면을 보여 주는 시간(1000이면 1초)
-const CHIP_STEP = 50; // 금액 막대와 +, - 버튼이 움직이는 단위
 const FRESH_TIME = 350; // 내 차례가 된 뒤 잠깐 누를 수 없는 시간
 
 const $ = (id) => document.getElementById(id);
@@ -26,7 +28,7 @@ const $ = (id) => document.getElementById(id);
 const sounds = new ChipSounds();
 const table = new TableView(document.querySelector("canvas"), sounds);
 
-let level = "보통"; // 첫 화면에서 고른 난이도
+let level = FIRST_LEVEL; // 첫 화면에서 고른 난이도
 let session = null;
 let view = null; // 내 차례일 때 할 수 있는 행동
 let raiseTo = null;
@@ -73,11 +75,11 @@ function showStart() {
   showScreen("start");
 }
 
-/** 프로 기록을 받은 다음 게임을 시작합니다. */
+/** GTO 전략과 프로 기록을 받은 다음 게임을 시작합니다. */
 async function begin(newSession) {
   $("problem").textContent = "";
   try {
-    await loadStats();
+    await Promise.all([loadTable(), loadStats()]);
   } catch {
     $("problem").textContent = "게임에 필요한 파일을 받지 못했습니다. 인터넷을 확인하고 다시 눌러 주세요.";
     return;
@@ -253,10 +255,10 @@ function reviewHand() {
 
 // ---- 레이즈 금액 ----
 
-/** 금액을 가능한 범위 안으로 맞추고 막대와 버튼에 보여 줍니다. */
+/** 금액을 베팅 단위와 가능한 범위에 맞추고 막대와 버튼에 보여 줍니다. */
 function setRaise(amount) {
   const { minRaiseTo: low, maxRaiseTo: high } = view;
-  raiseTo = clamp(Math.trunc(amount), low, high);
+  raiseTo = fitRaise(view, amount);
   // 막대의 왼쪽 부분에서 작은 금액을 더 세밀하게 고를 수 있게 합니다.
   const ratio = high > low ? Math.sqrt((raiseTo - low) / (high - low)) : 1;
   $("slider").value = ratio * 1000;
@@ -276,9 +278,7 @@ function changeRaise(amount) {
 function slideRaise() {
   const { minRaiseTo: low, maxRaiseTo: high } = view;
   const ratio = $("slider").value / 1000;
-  let amount = low + (high - low) * ratio ** 2;
-  if (ratio > 0 && ratio < 1) amount = Math.round(amount / CHIP_STEP) * CHIP_STEP;
-  changeRaise(amount);
+  changeRaise(low + (high - low) * ratio ** 2);
 }
 
 function chooseShare(share) {
@@ -317,8 +317,8 @@ $("again").onclick = showStart;
 $("close").onclick = () => $("sheet").close();
 
 $("slider").oninput = slideRaise;
-$("less").onclick = () => changeRaise(raiseTo - CHIP_STEP);
-$("more").onclick = () => changeRaise(raiseTo + CHIP_STEP);
+$("less").onclick = () => changeRaise(raiseTo - BET_UNIT);
+$("more").onclick = () => changeRaise(raiseTo + BET_UNIT);
 for (const button of document.querySelectorAll("[data-share]")) {
   button.onclick = () => chooseShare(button.dataset.share);
 }
@@ -362,11 +362,13 @@ document.addEventListener("click", (event) => {
 
 $("play").addEventListener("wheel", (event) => {
   if (view === null || view.minRaiseTo === null || event.target.closest("#log")) return;
-  changeRaise(raiseTo - Math.sign(event.deltaY) * BIG_BLIND);
+  changeRaise(raiseTo - Math.sign(event.deltaY) * BET_UNIT);
 }, { passive: true });
 
 makeStartScreen();
 showSound();
 showStart();
-loadStats().catch(() => {}); // 미리 받아 둡니다. 실패하면 시작할 때 다시 받습니다.
+// 미리 받아 둡니다. 실패하면 시작할 때 다시 받습니다.
+loadTable().catch(() => {});
+loadStats().catch(() => {});
 requestAnimationFrame(tick);

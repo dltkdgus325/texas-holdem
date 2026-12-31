@@ -5,7 +5,7 @@
  */
 
 import { potOdds, startingHandRank, winRate } from "./equity.js";
-import { clamp } from "./smart_ai.js";
+import { fitRaise } from "./game.js";
 
 export const PRO = { name: "프로 (실제 프로 선수들의 기록을 따라 침)" };
 
@@ -94,7 +94,7 @@ export function hasDraw(cards, board) {
   return helpful(everything).filter((rank) => !already.includes(rank)).length >= 2;
 }
 
-function hasStraight(ranks) {
+export function hasStraight(ranks) {
   const have = new Set(ranks);
   if (have.has(14)) have.add(1); // A는 1로도 씁니다.
   for (let low = 1; low <= 10; low++) {
@@ -177,7 +177,6 @@ export class ProAI {
   /** 프로들이 쓴 벳 크기 중 하나를 고릅니다. 크기는 콜한 뒤의 팟에 대한 비율입니다. */
   raiseTo(view) {
     const size = this.rng.choice(lookUp(stats["크기"], sizeKey(view)));
-    const raiseTo = round(view.bet + view.toCall + size * (view.pot + view.toCall));
-    return clamp(raiseTo, view.minRaiseTo, view.maxRaiseTo);
+    return fitRaise(view, view.bet + view.toCall + size * (view.pot + view.toCall));
   }
 }

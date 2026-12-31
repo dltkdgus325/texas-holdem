@@ -8,7 +8,7 @@ from unittest.mock import patch
 import pygame
 
 import screen
-from play import BIG_BLIND, ME
+from play import BET_UNIT, BIG_BLIND, ME
 from play_gui import SLIDER, App, Session
 
 
@@ -125,7 +125,15 @@ class ControlTest(GuiTest):
         view = app.view
         next(b for b in app.buttons() if b.label == "팟").on_click()
         # 콜을 먼저 한 뒤, 그때의 팟만큼 더 얹습니다.
-        self.assertEqual(app.raise_to, view.to_call + view.pot + view.to_call)
+        whole = view.to_call + view.pot + view.to_call
+        self.assertEqual(app.raise_to, (whole + BET_UNIT // 2) // BET_UNIT * BET_UNIT)
+
+    def test_bets_come_in_hundreds(self):
+        app = self.new_app()
+        self.run_until_stop(app)
+        for x in range(SLIDER.x, SLIDER.right, 7):
+            app.handle(click((x, SLIDER.centery)))
+            self.assertEqual(app.raise_to % BET_UNIT, 0)
 
     def test_choosing_all_in_does_not_bet_yet(self):
         app = self.new_app()

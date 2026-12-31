@@ -96,8 +96,19 @@ def to_card(text):
 
 def to_view(decision):
     """저장된 결정에서 그때 보이던 정보를 되살립니다."""
-    # 예전 기록에 없는 정보는 View의 기본값을 씁니다.
+    # 예전 기록에 없는 정보는 View의 기본값을 쓰거나, 아는 것에서 짐작합니다.
     fields = {name: decision[name] for name in View._fields if name in decision}
     fields["cards"] = tuple(map(to_card, decision["cards"]))
     fields["board"] = tuple(map(to_card, decision["board"]))
-    return View(**fields)
+    view = View(**fields)
+    if view.raises > 0 and view.raiser is None:
+        view = view._replace(raiser=view.position + 1)
+    if view.at_risk is None:
+        lead = view.raiser if view.board and view.raises == 0 else None
+        view = view._replace(at_risk=view.chips, lead=lead)
+    if "opened" not in decision:
+        # 다른 사람이 프리플랍에서 한 행동을 보면 그때까지 나온 레이즈 횟수를 압니다.
+        before = [act for actions in decision.get("others", []) for act in actions if act[0] == 0]
+        opened = max((raises + (action == "raise") for _, action, raises in before), default=0)
+        view = view._replace(opener=view.raiser if opened else None, opened=opened)
+    return view

@@ -4,6 +4,7 @@
  */
 
 import { potOdds, startingHandRank, winRate } from "./equity.js";
+import { fitRaise } from "./game.js";
 
 /** 성향.
  *
@@ -37,7 +38,7 @@ export const HARD = [
 
 export const clamp = (value, low, high) => Math.min(Math.max(value, low), high);
 
-// ---- 판단 기준. 복기(review.js)도 플랍부터는 같은 승률 기준을 씁니다. ----
+// ---- 판단 기준 ----
 
 /** 참여할 시작 패의 범위. 0.12면 상위 12%까지입니다.
  *
@@ -129,7 +130,6 @@ export class SmartAI {
     if (view.minRaiseTo === null) return [view.toCall > 0 ? "call" : "check", null];
     // 패의 세기와 상관없이 크기를 정해, 금액으로 패를 들키지 않게 합니다.
     const size = this.rng.uniform(0.4, 1.0) * (view.pot + view.toCall);
-    const raiseTo = Math.trunc(view.bet + view.toCall + size);
-    return ["raise", clamp(raiseTo, view.minRaiseTo, view.maxRaiseTo)];
+    return ["raise", fitRaise(view, view.bet + view.toCall + size)];
   }
 }

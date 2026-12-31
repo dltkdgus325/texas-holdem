@@ -1,8 +1,8 @@
 """글자로 된 화면에서 직접 플레이합니다.
 
-python play.py            6명이서 보통 난이도로 시작
+python play.py            6명이서 GTO 난이도로 시작
 python play.py 8          8명이서 시작 (2~10명)
-python play.py 8 어려움    난이도 정하기 (쉬움, 보통, 어려움, 프로)
+python play.py 8 어려움    난이도 정하기 (쉬움, 보통, 어려움, 프로, GTO)
 python play.py 6 7        7번 게임 (카드를 섞은 순서가 항상 같음)
 """
 
@@ -14,12 +14,14 @@ from unicodedata import east_asian_width
 
 import history
 from game import Player, Table
-from pro_ai import PRO, make_ai
+from gto_ai import GTO, make_ai
+from pro_ai import PRO
 from smart_ai import EASY, HARD, PERSONALITIES
 
 ME = 0  # 내 자리 번호
 START_CHIPS = 10_000  # 100BB
 SMALL_BLIND, BIG_BLIND = 50, 100
+BET_UNIT = 100  # 벳과 레이즈는 100, 200, 300처럼 100 단위로 겁니다.
 DELAY = 0.4  # 한 줄씩 보여 주는 간격(초)
 SAMPLES = 1000  # AI가 승률을 구할 때 카드를 깔아 보는 횟수
 
@@ -36,12 +38,14 @@ LEVELS = {
     "보통": Level("성향이 제각각인 상대들입니다. 게임이 끝나면 공개합니다.", PERSONALITIES),
     "어려움": Level("좋은 패를 골라 강하게 벳하는 상대들입니다.", HARD),
     "프로": Level("실제 프로 선수들의 1만 판 기록을 따라 치는 상대들입니다.", [PRO]),
+    "GTO": Level("균형 전략을 계산해 치는 상대들입니다. 약점을 찾기 어렵습니다.", [GTO]),
 }
+FIRST_LEVEL = "GTO"  # 따로 고르지 않았을 때의 난이도
 
 HELP = """\
   c        체크 또는 콜
   f        폴드
-  r 600    600으로 벳 또는 레이즈 (더 얹는 칩이 아니라 이번 라운드에 낸 칩의 합계)
+  r 600    600으로 벳 또는 레이즈 (더 얹는 칩이 아니라 이번 라운드에 낸 칩의 합계, 100 단위)
   a        올인
   q        게임 그만하기
   콜, 체크, 폴드, 레이즈 600, 올인, 그만처럼 한글로 써도 됩니다."""
@@ -156,7 +160,7 @@ def play_hand(hand, ais, delay):
             hand.act(*ais[hand.turn].decide(hand.view()))
 
 
-def make_ais(count, seed, level="보통"):
+def make_ais(count, seed, level=FIRST_LEVEL):
     """자리 번호마다 난이도에 맞는 AI를 앉힙니다."""
     choices = LEVELS[level].opponents
     rng = random.Random(f"{seed}-성향")
@@ -170,7 +174,7 @@ def make_ais(count, seed, level="보통"):
     }
 
 
-def play_game(count, seed, delay=DELAY, file=None, level="보통"):
+def play_game(count, seed, delay=DELAY, file=None, level=FIRST_LEVEL):
     """게임을 진행하고, 끝나면 상대들의 성향을 공개합니다.
 
     file을 정하면 끝난 판을 그 파일에 기록합니다.
@@ -188,12 +192,12 @@ def play_game(count, seed, delay=DELAY, file=None, level="보통"):
         print("\n내 행동을 복기하려면: python review.py")
 
 
-def play_until_over(count, seed, ais, delay, file=None, level="보통"):
+def play_until_over(count, seed, ais, delay, file=None, level=FIRST_LEVEL):
     """내가 탈락하거나 혼자 남을 때까지 진행합니다."""
     names = ["나"] + [f"컴퓨터{number}" for number in range(1, count)]
     players = [Player(name, START_CHIPS) for name in names]
     me = players[ME]
-    table = Table(players, SMALL_BLIND, BIG_BLIND)
+    table = Table(players, SMALL_BLIND, BIG_BLIND, BET_UNIT)
 
     print(f"텍사스 홀덤 {count}명, 시작 칩 {START_CHIPS}, 블라인드 {SMALL_BLIND}/{BIG_BLIND}")
     print(f"게임 번호: {seed}")
@@ -228,7 +232,7 @@ def play_until_over(count, seed, ais, delay, file=None, level="보통"):
 
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
-    level = next((word for word in sys.argv[1:] if word in LEVELS), "보통")
+    level = next((word for word in sys.argv[1:] if word in LEVELS), FIRST_LEVEL)
     numbers = [word for word in sys.argv[1:] if word not in LEVELS]
     try:
         count = int(numbers[0]) if numbers else 6

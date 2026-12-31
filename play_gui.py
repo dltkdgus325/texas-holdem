@@ -19,9 +19,11 @@ import review
 import screen
 import sounds
 from chips import count_chips, draw_pile
-from game import Player, Table
+from game import Player, Table, fit_raise
 from play import (
+    BET_UNIT,
     BIG_BLIND,
+    FIRST_LEVEL,
     LEVELS,
     MAX_PLAYERS,
     ME,
@@ -35,7 +37,6 @@ from toys import MyChips, Toys, between, ease
 
 ICON = Path(__file__).parent / "icon" / "window.png"
 DELAY = 800  # 한 장면을 보여 주는 시간(1000이면 1초)
-CHIP_STEP = 50  # 금액 막대와 +, - 단추가 움직이는 단위
 SLIDER = pygame.Rect(424, 667, 226, 24)
 RAISE_AREA = pygame.Rect(376, 656, 544, 82)  # 금액을 정하고 레이즈하는 곳
 MOVE_TIME = 380  # 칩이 옮겨 가는 시간
@@ -87,10 +88,10 @@ class Session:
     file을 정하면 끝난 판을 그 파일에 기록합니다.
     """
 
-    def __init__(self, count, seed, file=None, level="보통"):
+    def __init__(self, count, seed, file=None, level=FIRST_LEVEL):
         names = ["나"] + [f"컴퓨터{number}" for number in range(1, count)]
         self.players = [Player(name, START_CHIPS) for name in names]
-        self.table = Table(self.players, SMALL_BLIND, BIG_BLIND)
+        self.table = Table(self.players, SMALL_BLIND, BIG_BLIND, BET_UNIT)
         self.level = level
         self.ais = make_ais(count, seed, level)
         self.seed = seed
@@ -193,7 +194,7 @@ class App:
         self.surface = surface
         self.seed = seed
         self.folder = folder  # 기록을 저장할 폴더. None이면 저장하지 않습니다.
-        self.level = "보통"  # 첫 화면에서 고른 난이도
+        self.level = FIRST_LEVEL  # 첫 화면에서 고른 난이도
         self.page = None  # 복기 화면을 보는 중이면 그 내용
         self.scroll = 0
         self.scroll_limit = 0
@@ -301,9 +302,8 @@ class App:
     # ---- 레이즈 금액 ----
 
     def set_raise(self, amount):
-        """금액을 가능한 범위 안으로 맞춥니다."""
-        low, high = self.view.min_raise_to, self.view.max_raise_to
-        self.raise_to = min(max(int(amount), low), high)
+        """금액을 베팅 단위와 가능한 범위에 맞춥니다."""
+        self.raise_to = fit_raise(self.view, amount)
 
     def set_raise_by_pot(self, share):
         """콜한 뒤의 팟에서 share만큼 얹습니다. 1이면 팟만큼입니다."""
@@ -315,10 +315,7 @@ class App:
         """막대의 왼쪽 부분에서 작은 금액을 더 세밀하게 고를 수 있게 합니다."""
         low, high = self.view.min_raise_to, self.view.max_raise_to
         ratio = min(max((x - SLIDER.x) / SLIDER.width, 0), 1)
-        amount = low + (high - low) * ratio**2
-        if 0 < ratio < 1:
-            amount = round(amount / CHIP_STEP) * CHIP_STEP
-        self.set_raise(amount)
+        self.set_raise(low + (high - low) * ratio**2)
 
     @property
     def at_table(self):
@@ -340,7 +337,7 @@ class App:
         if self.session is None:
             levels = [
                 Button(
-                    (299 + index * 164, 320, 150, 50),
+                    (241 + index * 154, 320, 142, 50),
                     level,
                     partial(self.choose_level, level),
                     color=screen.FELT if self.level == level else screen.EDGE,
@@ -442,8 +439,8 @@ class App:
             for index, (label, choose) in enumerate(presets)
         ]
         buttons += [
-            Button((384, 664, 28, 30), "-", lambda: self.set_raise(self.raise_to - CHIP_STEP)),
-            Button((663, 664, 28, 30), "+", lambda: self.set_raise(self.raise_to + CHIP_STEP)),
+            Button((384, 664, 28, 30), "-", lambda: self.set_raise(self.raise_to - BET_UNIT)),
+            Button((663, 664, 28, 30), "+", lambda: self.set_raise(self.raise_to + BET_UNIT)),
             Button(
                 (706, 664, 206, 66),
                 f"{word} {self.raise_to:,} (R)",
@@ -479,7 +476,7 @@ class App:
             if self.dragging and self.can_raise:
                 self.slide_to(event.pos[0])
         elif event.type == pygame.MOUSEWHEEL and self.can_raise:
-            self.set_raise(self.raise_to + event.y * BIG_BLIND)
+            self.set_raise(self.raise_to + event.y * BET_UNIT)
 
     def click(self, is_target):
         button = next((b for b in self.buttons() if is_target(b)), None)

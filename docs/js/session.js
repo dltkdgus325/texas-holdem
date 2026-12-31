@@ -2,7 +2,7 @@
 
 import { Deck } from "./cards.js";
 import { Player, Table } from "./game.js";
-import { BIG_BLIND, choosePersonalities, LEVELS, makeAI, ME, SMALL_BLIND, START_CHIPS } from "./levels.js";
+import { BET_UNIT, BIG_BLIND, choosePersonalities, LEVELS, makeAI, ME, SMALL_BLIND, START_CHIPS } from "./levels.js";
 import { handRecord, reviewHand } from "./review.js";
 import { Rng } from "./rng.js";
 
@@ -18,7 +18,7 @@ export class Session {
       this.players.push(new Player(seat === ME ? "나" : `컴퓨터${seat}`, START_CHIPS));
     }
     this.personalities = choosePersonalities(count, level, rng); // 컴퓨터1부터
-    this.table = new Table(this.players, SMALL_BLIND, BIG_BLIND);
+    this.table = new Table(this.players, SMALL_BLIND, BIG_BLIND, BET_UNIT);
     this.number = 0;
     this.log = [];
     this.records = []; // 끝난 판들

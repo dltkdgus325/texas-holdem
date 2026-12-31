@@ -16,9 +16,8 @@ from cards import Deck
 from game import Hand, Player
 from learn_pro import make_stats, read_choices, replay, to_cards
 from play_gui import App
-from pro_ai import PRO, ProAI, before_flop_key, has_draw, load_stats, look_up, make_ai, place
+from pro_ai import PRO, ProAI, before_flop_key, has_draw, load_stats, look_up, place
 from random_ai import RandomAI
-from smart_ai import PERSONALITIES
 
 # 기록과 같은 모양의 예. 첫 사람이 스몰블라인드, 마지막 사람이 버튼입니다.
 RECORD = {
@@ -174,9 +173,6 @@ class ProTest(unittest.TestCase):
                 hand.act(*ais[hand.turn].decide(hand.view()))
             self.assertEqual(sum(player.chips for player in players), sum(chips))
 
-    def test_make_ai(self):
-        self.assertIsInstance(make_ai(PRO, random.Random(1), 5), ProAI)
-        self.assertEqual(make_ai(PERSONALITIES[0], random.Random(1), 5).personality, PERSONALITIES[0])
 
 
 class ScreenTest(unittest.TestCase):
@@ -202,20 +198,6 @@ class ScreenTest(unittest.TestCase):
             app.draw()
             [record] = history.load(history.files(folder)[0])
             self.assertEqual(record["level"], "프로")
-
-    def test_review_knows_pros_fold_more(self):
-        view = replay(RECORD).decisions[-3].view._replace(cards=tuple(to_cards("4h2c")), to_call=0)
-        decision = {**view._asdict(), "action": "raise", "raise_to": 500}
-        for name in ("cards", "board"):
-            decision[name] = [str(card) for card in getattr(view, name)]
-        for opponents, share in (
-            ({"level": "프로"}, "50%"),
-            ({"level": "보통"}, "30%"),
-            ({"pro": True}, "50%"),  # 난이도가 생기기 전의 기록
-            ({"pro": False}, "30%"),
-        ):
-            [item] = review.review_hand({"number": 1, **opponents, "decisions": [decision]})
-            self.assertIn(f"한 명이 {share}쯤", item.comment)
 
 
 if __name__ == "__main__":

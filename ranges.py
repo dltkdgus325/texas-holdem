@@ -12,7 +12,7 @@ from equity import ALL_CARDS, starting_hand_rank
 from hands import quick_score
 
 # 패를 센 순서로 열 칸으로 나눴을 때, 칸마다 그 행동을 얼마나 자주 하는지. 맨 앞이 상위
-# 10%이고, 가장 자주 하는 칸이 1입니다. 네 난이도의 AI끼리 2만 판을 치게 해서 쟀습니다.
+# 10%이고, 가장 자주 하는 칸이 1입니다. GTO를 뺀 네 난이도의 AI끼리 2만 판을 치게 해서 쟀습니다.
 BEFORE_FLOP = {
     "check": (0.6, 0.7, 0.85, 0.9, 0.95, 1, 1, 1, 1, 1),
     "limp": (1, 1, 0.75, 0.65, 0.6, 0.3, 0.1, 0.1, 0.05, 0.05),  # 레이즈 없이 콜
@@ -26,22 +26,39 @@ AFTER_FLOP = {
     "call": (0.8, 0.95, 1, 0.85, 0.7, 0.5, 0.3, 0.15, 0.1, 0.05),
     "reraise": (1, 0.5, 0.1, 0.05, 0.03, 0.03, 0.03, 0.03, 0.03, 0.03),
 }
+# GTO AI끼리 칠 때. 아주 약한 패로도 벳(블러프)해서 어중간한 패보다 뒤쪽 칸이 더 큽니다.
+GTO_BEFORE_FLOP = {
+    "check": (0.24, 0.78, 0.97, 0.96, 1, 0.9, 0.94, 0.76, 0.76, 0.75),
+    "limp": (1, 0.97, 0.81, 1, 0.85, 0.54, 0.32, 0.22, 0.09, 0.01),
+    "raise": (1, 0.69, 0.36, 0.21, 0.11, 0.03, 0.01, 0.01, 0.01, 0.01),
+    "call": (1, 0.61, 0.23, 0.08, 0.14, 0.01, 0.01, 0.01, 0.01, 0.01),
+    "reraise": (1, 0.2, 0.05, 0.04, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01),
+}
+GTO_AFTER_FLOP = {
+    "check": (0.42, 0.74, 0.91, 1, 0.93, 0.97, 0.74, 0.72, 0.65, 0.57),
+    "raise": (1, 0.62, 0.42, 0.31, 0.39, 0.35, 0.62, 0.65, 0.73, 0.82),
+    "call": (0.72, 1, 0.85, 0.65, 0.37, 0.28, 0.22, 0.18, 0.13, 0.26),
+    "reraise": (1, 0.16, 0.14, 0.22, 0.24, 0.18, 0.12, 0.11, 0.12, 0.2),
+}
 
 
-def likely_hands(cards, board, actions, seats):
+def likely_hands(cards, board, actions, seats, gto=False):
     """상대 한 명이 들고 있을 만한 패들과 그 무게.
 
     actions는 그 상대가 이번 판에 한 행동을 (바닥 카드 수, 행동, 그 전에 나온 벳과 레이즈
     횟수)로 차례로 적은 것입니다. 아직 행동하지 않았으면 모든 패의 무게가 같습니다.
+    gto는 그 상대가 GTO AI인지입니다.
     """
+    before = GTO_BEFORE_FLOP if gto else BEFORE_FLOP
+    after = GTO_AFTER_FLOP if gto else AFTER_FLOP
     known = {*cards, *board}
     hands = [pair for pair in combinations(ALL_CARDS, 2) if known.isdisjoint(pair)]
     weights = [1.0] * len(hands)
     for shown, action, raises in actions:
         if shown:
-            steps, chances = _steps_after_flop(tuple(board[:shown])), AFTER_FLOP
+            steps, chances = _steps_after_flop(tuple(board[:shown])), after
         else:
-            steps, chances = _steps_before_flop(seats), BEFORE_FLOP
+            steps, chances = _steps_before_flop(seats), before
         chance = chances[_name(shown, action, raises)]
         for index, pair in enumerate(hands):
             weights[index] *= chance[steps[pair]]

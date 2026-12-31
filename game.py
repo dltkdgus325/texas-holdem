@@ -8,6 +8,7 @@
         hand.act("call")              # fold, check, call, raise 중 하나
 """
 
+from math import floor
 from typing import NamedTuple, Optional
 
 from cards import Deck
@@ -62,6 +63,17 @@ class View(NamedTuple):
     seats: int = 6  # 이번 판에 카드를 받은 사람 수
     raiser: Optional[int] = None  # 이번 판에서 마지막으로 레이즈한 사람의 자리
     last: bool = False  # 플랍부터, 남은 사람 중 내가 마지막에 행동하는지
+    unit: int = 1  # 벳과 레이즈 금액의 단위. 올인은 예외입니다.
+    lead: Optional[int] = None  # 지난 라운드까지 마지막으로 레이즈한 사람의 자리
+    at_risk: Optional[int] = None  # 내 칩 가운데 남은 상대가 맞출 수 있는 만큼
+    opener: Optional[int] = None  # 프리플랍에서 맨 처음 레이즈한 사람의 자리
+    opened: int = 0  # 프리플랍에서 나온 레이즈 횟수
+
+
+def fit_raise(view, amount):
+    """금액을 베팅 단위에 맞추고, 낼 수 있는 범위 안으로 넣습니다."""
+    amount = floor(amount / view.unit + 0.5) * view.unit
+    return min(max(amount, view.min_raise_to), view.max_raise_to)
 
 
 class Decision(NamedTuple):
@@ -95,8 +107,9 @@ class Frame(NamedTuple):
 class Hand:
     """한 판."""
 
-    def __init__(self, players, button, small_blind, big_blind, deck):
+    def __init__(self, players, button, small_blind, big_blind, deck, unit=1):
         self.players = players
+        self.unit = unit
         self.button = button
         self.big_blind = big_blind
         self.deck = deck
@@ -114,6 +127,9 @@ class Hand:
         # 카드를 받은 자리들. 스몰블라인드부터 세어 버튼이 마지막입니다.
         self.order = [seat for seat in self._seats_after(button) if seat in self._live()]
         self.raiser = None  # 마지막으로 레이즈한 자리
+        self.lead = None  # 지난 라운드까지 마지막으로 레이즈한 자리
+        self.opener = None  # 프리플랍에서 맨 처음 레이즈한 자리
+        self.opened = 0  # 프리플랍에서 나온 레이즈 횟수
 
         # 둘만 남으면 버튼이 스몰블라인드를 냅니다.
         heads_up = len(self._live()) == 2
@@ -140,7 +156,8 @@ class Hand:
         min_raise_to = max_raise_to = None
         if self._may_raise(me):
             max_raise_to = me.bet + me.chips
-            min_raise_to = min(self.current_bet + self.min_raise, max_raise_to)
+            lowest = -(-(self.current_bet + self.min_raise) // self.unit) * self.unit  # 올림
+            min_raise_to = min(lowest, max_raise_to)
         return View(
             cards=tuple(me.cards),
             board=tuple(self.board),
@@ -157,6 +174,11 @@ class Hand:
             seats=len(self.order),
             raiser=None if self.raiser is None else self._position(self.raiser),
             last=self.turn == [s for s in self.order if not self.players[s].folded][-1],
+            unit=self.unit,
+            lead=None if self.lead is None else self._position(self.lead),
+            at_risk=self._at_risk(me),
+            opener=None if self.opener is None else self._position(self.opener),
+            opened=self.opened,
         )
 
     def act(self, action, raise_to=None):
@@ -191,6 +213,8 @@ class Hand:
                 raise ValueError(
                     f"{view.min_raise_to}~{view.max_raise_to} 사이로 정해야 합니다."
                 )
+            if raise_to % self.unit and raise_to != view.max_raise_to:
+                raise ValueError(f"올인이 아니면 {self.unit} 단위로 걸어야 합니다.")
             text = f"벳 {raise_to}" if self.current_bet == 0 else f"레이즈 {raise_to}"
             me.pay(raise_to - me.bet)
             # 다음 레이즈는 직전 레이즈 폭 이상이어야 합니다.
@@ -199,6 +223,10 @@ class Hand:
             self.current_bet = raise_to
             self.raises += 1
             self.raiser = self.turn
+            if not self.board:
+                self.opened += 1
+                if self.opener is None:
+                    self.opener = self.turn
         else:
             raise ValueError(f"모르는 행동입니다: {action}")
 
@@ -235,6 +263,11 @@ class Hand:
             bets = [p.bet for p in self.players if p is not me and not p.folded]
             target = min(target, max(bets))
         return min(max(target - me.bet, 0), me.chips)
+
+    def _at_risk(self, me):
+        """상대가 맞출 수 없는 칩은 걸어도 돌아오므로, 실제로 잃을 수 있는 칩만 셉니다."""
+        most = max(p.bet + p.chips for p in self.players if p is not me and not p.folded)
+        return min(max(most - me.bet, 0), me.chips)
 
     def _may_raise(self, me):
         if not self._others_can_act(me) or me.chips <= self._to_call(me):
@@ -316,6 +349,7 @@ class Hand:
         self.current_bet = 0
         self.min_raise = self.big_blind
         self.raises = 0
+        self.lead = self.raiser
         cards = " ".join(map(str, self.board))
         self._record(f"--- {STREETS[len(self.board)]}: {cards} (팟 {self.pot})")
 
@@ -354,12 +388,16 @@ class Hand:
 
 
 class Table:
-    """여러 판을 이어서 진행하는 테이블. 칩을 다 잃은 사람은 쉬게 됩니다."""
+    """여러 판을 이어서 진행하는 테이블. 칩을 다 잃은 사람은 쉬게 됩니다.
 
-    def __init__(self, players, small_blind, big_blind):
+    unit은 벳과 레이즈 금액의 단위입니다. 100이면 300은 되고 250은 안 됩니다.
+    """
+
+    def __init__(self, players, small_blind, big_blind, unit=1):
         self.players = players
         self.small_blind = small_blind
         self.big_blind = big_blind
+        self.unit = unit
         self.button = None
 
     def new_hand(self, seed=None):
@@ -369,7 +407,12 @@ class Table:
         seats = [(start + step) % count for step in range(1, count + 1)]
         self.button = next(seat for seat in seats if self.players[seat].chips > 0)
         return Hand(
-            self.players, self.button, self.small_blind, self.big_blind, Deck(seed)
+            self.players,
+            self.button,
+            self.small_blind,
+            self.big_blind,
+            Deck(seed),
+            self.unit,
         )
 
     @property

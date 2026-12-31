@@ -3,6 +3,7 @@
 import { Deck, toCard } from "./docs/js/cards.js";
 import { startingHandRank, winRate } from "./docs/js/equity.js";
 import { Hand, Player } from "./docs/js/game.js";
+import { GtoAI, loadTable } from "./docs/js/gto_ai.js";
 import { decode, handName, scoreHand } from "./docs/js/hands.js";
 import { makeLayout } from "./docs/js/layout.js";
 import * as levels from "./docs/js/levels.js";
@@ -107,7 +108,7 @@ function crowded([width, height], count) {
 
 async function run() {
   const cases = await (await fetch("/cases")).json();
-  await loadStats();
+  await Promise.all([loadTable(), loadStats()]);
 
   compare("족보", cases.scores, ([cards, category, ranks, name]) => {
     const score = scoreHand(cards.map(toCard));
@@ -129,9 +130,9 @@ async function run() {
 
   compare("시작 패 순위", cases.ranks, ([cards, rank]) => [startingHandRank(cards.map(toCard)), rank]);
 
-  compare("진행", cases.hands, ({ chips, button, deck, actions, views, frames }) => {
+  compare("진행", cases.hands, ({ chips, button, unit, deck, actions, views, frames }) => {
     const players = chips.map((amount, seat) => new Player(`컴퓨터${seat}`, amount));
-    const hand = new Hand(players, button, 50, 100, new Deck(deck.map(toCard)));
+    const hand = new Hand(players, button, 50, 100, new Deck(deck.map(toCard)), unit);
     const mine = [];
     for (const action of actions) {
       const view = hand.view();
@@ -152,16 +153,21 @@ async function run() {
     return [ai.decide(toView(view)), answer];
   });
 
-  compare("상대의 행동", cases.hands, ({ chips, button, deck, actions, others }) => {
+  compare("GTO의 판단", cases.gto, ([view, number, answer]) => [
+    new GtoAI(givenNumbers([number])).decide(toView(view)),
+    answer,
+  ]);
+
+  compare("상대의 행동", cases.hands, ({ chips, button, unit, deck, actions, others }) => {
     const players = chips.map((amount, seat) => new Player(`컴퓨터${seat}`, amount));
-    const hand = new Hand(players, button, 50, 100, new Deck(deck.map(toCard)));
+    const hand = new Hand(players, button, 50, 100, new Deck(deck.map(toCard)), unit);
     for (const action of actions) hand.act(...action);
     return [review.handRecord(hand, 0, 1, "보통").decisions.map((made) => made.others), others];
   });
 
-  compare("상대의 패", cases.ranges, ({ cards, board, others, seats, weights, win }) => {
+  compare("상대의 패", cases.ranges, ({ cards, board, others, seats, gto, weights, win }) => {
     const mine = [cards.map(toCard), board.map(toCard)];
-    const opponents = others.map((actions) => likelyHands(...mine, actions, seats));
+    const opponents = others.map((actions) => likelyHands(...mine, actions, seats, gto));
     const rate = winRateAgainst(...mine, opponents, 8000, new Rng());
     const near = Math.abs(rate - win) < 0.03 ? win : rate;
     return [[opponents.map((opponent) => opponent.weights), near], [weights, win]];
@@ -204,6 +210,8 @@ async function run() {
       levels.START_CHIPS,
       levels.SMALL_BLIND,
       levels.BIG_BLIND,
+      levels.BET_UNIT,
+      levels.FIRST_LEVEL,
       levels.MIN_PLAYERS,
       levels.MAX_PLAYERS,
     ],

@@ -7,6 +7,7 @@ from math import sqrt
 from typing import NamedTuple
 
 from equity import pot_odds, starting_hand_rank, win_rate
+from game import fit_raise
 
 
 class Personality(NamedTuple):
@@ -150,8 +151,7 @@ class SmartAI:
             return ("call" if view.to_call > 0 else "check"), None
         # 패의 세기와 상관없이 크기를 정해, 금액으로 패를 들키지 않게 합니다.
         size = self.rng.uniform(0.4, 1.0) * (view.pot + view.to_call)
-        raise_to = int(view.bet + view.to_call + size)
-        return "raise", min(max(raise_to, view.min_raise_to), view.max_raise_to)
+        return "raise", fit_raise(view, view.bet + view.to_call + size)
 
     def _chance(self, probability):
         return self.rng.random() < probability
